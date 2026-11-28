@@ -124,6 +124,45 @@
   .p-top .cpu-cards { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; overflow-y: hidden; justify-content: flex-start; scrollbar-width: thin; }
   .p-top .card-back { flex: 0 0 auto; }
   .deal-flying { position: fixed; z-index: 80; pointer-events: none; width: 28px; height: 42px; border-radius: 4px; background: repeating-linear-gradient(45deg, #1e3a8a, #1e3a8a 4px, #1d4ed8 4px, #1d4ed8 8px); border: 1.5px solid #e2e8f0; box-shadow: 0 3px 8px rgba(0,0,0,.5); }
+  .draw-flying {
+    position: fixed;
+    z-index: 88;
+    pointer-events: none;
+    border-radius: 6px;
+    background: repeating-linear-gradient(45deg, #1e3a8a, #1e3a8a 5px, #1d4ed8 5px, #1d4ed8 10px);
+    border: 1.5px solid #e2e8f0;
+    box-shadow: 0 6px 16px rgba(0,0,0,0.55);
+  }
+  .scatter-card {
+    position: fixed;
+    z-index: 95;
+    pointer-events: none;
+    width: 44px;
+    height: 64px;
+    border-radius: 6px;
+    box-shadow: 0 6px 16px rgba(0,0,0,0.6);
+  }
+  .scatter-card.back {
+    background: repeating-linear-gradient(45deg, #1e3a8a, #1e3a8a 5px, #1d4ed8 5px, #1d4ed8 10px);
+    border: 1.5px solid #e2e8f0;
+  }
+  .scatter-card.front {
+    background: #fff;
+    border: 1px solid #cbd5e1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 3px 4px;
+    font-weight: bold;
+    font-size: 0.72rem;
+  }
+  .scatter-card.front.red { color: #dc2626; }
+  .scatter-card.front.black { color: #0f172a; }
+  .scatter-card.front .sc-center {
+    text-align: center;
+    font-size: 1.15rem;
+    line-height: 1;
+  }
   .play-flying {
     position: fixed;
     z-index: 9999;
@@ -504,7 +543,7 @@
     </label>
     <button type="button" class="btn-sub" id="settingsBtn">設定</button>
     <button type="button" class="btn-sub" id="rulesBtn">ルール説明</button>
-    <button type="button" class="btn-sub" id="resetBtn">スコア初期化</button>
+    <button type="button" class="btn-sub" id="scoreBtn">スコア</button>
   </div>
 </header>
 
@@ -580,7 +619,7 @@
       <div class="action-buttons">
         <button type="button" class="btn-sub" id="declareBtn" style="display:none; background:#16a34a; color:#fff;">りっちょき！</button>
         <button type="button" class="btn-suagari" id="suagariBtn" style="display:none;">2枚出し</button>
-        <button type="button" class="btn-kan" id="kanBtn" style="display:none;">カン (3枚出し)</button>
+        <button type="button" class="btn-kan" id="kanBtn" style="display:none;">3枚出し</button>
         <button type="button" class="btn-sore" id="soreBtn">ソレソレ！！</button>
           <button type="button" class="btn-counter" id="counterBtn">打手返し！！</button>
       </div>
@@ -620,6 +659,27 @@
       <span>カード名設定</span>
       <button type="button" class="btn-sub" id="openCardNameBtn" style="padding:7px 14px;">カード名・柄の呼び方を選択</button>
     </div>
+    <label class="setting-row" for="cpuMultiProbSelect">
+      <span>CPUの複数枚出し確率</span>
+      <select id="cpuMultiProbSelect">
+        <option value="0">0%（出さない）</option>
+        <option value="0.25">25%</option>
+        <option value="0.5">50%</option>
+        <option value="0.75" selected>75%</option>
+        <option value="1">100%（必ず出す）</option>
+      </select>
+    </label>
+    <label class="setting-row" for="performanceProbSelect">
+      <span>パフォーマンス発生確率</span>
+      <select id="performanceProbSelect">
+        <option value="0" selected>0%（発生しない）</option>
+        <option value="0.15">15%</option>
+        <option value="0.25">25%</option>
+        <option value="0.5">50%</option>
+        <option value="0.75">75%</option>
+        <option value="1">100%（必ず発生）</option>
+      </select>
+    </label>
     <div style="text-align:right; margin-top:14px;">
       <button type="button" class="btn-primary" id="closeSettingsBtn" style="padding:6px 18px; font-size:0.9rem;">閉じる</button>
     </div>
@@ -664,6 +724,23 @@
     </ul>
     <div style="text-align:right; margin-top:12px;">
       <button type="button" class="btn-primary" id="closeRulesBtn" style="padding:6px 18px; font-size:0.9rem;">閉じる</button>
+    </div>
+  </div>
+</div>
+
+<!-- スコアモーダル -->
+<div class="modal-backdrop" id="scoreModal">
+  <div class="modal">
+    <h2>現在のスコア</h2>
+    <table class="score-table">
+      <thead>
+        <tr><th>プレイヤー</th><th>持ち点（白石）</th><th>借金（黒石）</th></tr>
+      </thead>
+      <tbody id="scoreModalBody"></tbody>
+    </table>
+    <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:14px;">
+      <button type="button" class="btn-sub" id="closeScoreBtn" style="padding:8px 16px; font-size:0.9rem;">閉じる</button>
+      <button type="button" class="btn-primary" id="resetBtn" style="padding:8px 18px; font-size:0.9rem;">スコア初期化</button>
     </div>
   </div>
 </div>
@@ -928,6 +1005,65 @@
     animation.onfinish = function() { flying.remove(); };
   }
 
+  function triggerPerformanceScatter(dealerIdx, onComplete) {
+    const dealerBox = document.getElementById('pBox' + dealerIdx);
+    const rect = dealerBox
+      ? dealerBox.getBoundingClientRect()
+      : { left: window.innerWidth / 2 - 40, top: window.innerHeight / 2 - 40, width: 80, height: 80 };
+    const originX = rect.left + rect.width / 2 - 22;
+    const originY = rect.top + rect.height / 2 - 32;
+
+    const sampleCards = createDeck().slice(0, 26);
+    sampleCards.forEach(function(card, idx) {
+      const el = document.createElement('div');
+      const isFront = Math.random() < 0.5;
+      if (isFront) {
+        const info = SUIT_INFO[card.suit];
+        el.className = 'scatter-card front ' + info.color;
+        el.innerHTML =
+          '<div>' + rankLabel(card.rank) + info.symbol + '</div>' +
+          '<div class="sc-center">' + info.symbol + '</div>' +
+          '<div style="text-align:right; transform:rotate(180deg);">' + rankLabel(card.rank) + info.symbol + '</div>';
+      } else {
+        el.className = 'scatter-card back';
+      }
+      el.style.left = originX + 'px';
+      el.style.top = originY + 'px';
+      document.body.appendChild(el);
+
+      const angle = (Math.PI * 2 * idx) / sampleCards.length + (Math.random() - 0.5) * 0.7;
+      const dist = 120 + Math.random() * Math.max(window.innerWidth, window.innerHeight) * 0.42;
+      const dx = Math.cos(angle) * dist;
+      const dy = Math.sin(angle) * dist + (Math.random() * 90 - 20);
+      const rotStart = (Math.random() - 0.5) * 60;
+      const rotEnd = rotStart + (Math.random() - 0.5) * 900;
+      const delay = Math.random() * 140;
+      const duration = 850 + Math.random() * 350;
+
+      const anim = el.animate([
+        { transform: 'translate(0px, 0px) rotate(' + rotStart + 'deg) scale(0.75)', opacity: 1 },
+        { transform: 'translate(' + (dx * 0.55) + 'px, ' + (dy * 0.55 - 45) + 'px) rotate(' + ((rotStart + rotEnd) * 0.5) + 'deg) scale(1.08)', opacity: 1, offset: 0.55 },
+        { transform: 'translate(' + dx + 'px, ' + dy + 'px) rotate(' + rotEnd + 'deg) scale(0.95)', opacity: 0 }
+      ], { duration: duration, delay: delay, easing: 'cubic-bezier(0.18, 0.85, 0.35, 1)', fill: 'forwards' });
+      anim.onfinish = function() { el.remove(); };
+    });
+
+    // 手元の配りかけカードを回収し、ペナルティ（-10点＝白石10個支払い）を適用
+    state.hands = [[], [], [], []];
+    state.deck = createDeck();
+    payStones(dealerIdx, 10);
+    showCallout('パフォーマンス', state.names[dealerIdx] + 'が配り失敗！ -10点');
+    document.getElementById('statusMsg').textContent =
+      'パフォーマンス！' + state.names[dealerIdx] + 'がカードをばら撒いたため -10点！配り直します...';
+    render();
+
+    state.dealTimer = setTimeout(function() {
+      if (state.phase === 'DEALING') {
+        onComplete();
+      }
+    }, 1500);
+  }
+
   function startDeal() {
     if (state.phase !== 'READY') return;
     state.phase = 'DEALING';
@@ -940,55 +1076,70 @@
     render();
     const startBtn = document.getElementById('startBtn');
     startBtn.style.display = 'none';
-    document.getElementById('statusMsg').textContent = '親の右隣から反時計回りにカードを配っています...';
 
-    const startTarget = (state.dealer + 1) % 4;
-    let count = 0;
-    const total = 20;
+    const perfProbEl = document.getElementById('performanceProbSelect');
+    const perfProb = perfProbEl ? parseFloat(perfProbEl.value) : 0;
+    const willFumble = perfProb > 0 && Math.random() < perfProb;
+    const fumbleAt = willFumble ? (3 + Math.floor(Math.random() * 10)) : -1;
+    let fumbled = false;
 
-    function dealOne() {
-      if (count < total) {
-        const target = (startTarget + count) % 4;
-        if (state.deck.length > 0) {
-          animateDealCard(target);
-          state.hands[target].push(state.deck.pop());
+    function beginNormalDeal() {
+      document.getElementById('statusMsg').textContent = '親の右隣から反時計回りにカードを配っています...';
+      const startTarget = (state.dealer + 1) % 4;
+      let count = 0;
+      const total = 20;
+
+      function dealOne() {
+        if (!fumbled && fumbleAt >= 0 && count === fumbleAt) {
+          fumbled = true;
+          triggerPerformanceScatter(state.dealer, beginNormalDeal);
+          return;
         }
-        count++;
-        render();
-        state.dealTimer = setTimeout(dealOne, 115);
-      } else {
-        const firstCard = state.deck.pop();
-        state.discard.push(firstCard);
-        state.openingEight = firstCard.rank === 8;
-        if (firstCard.rank === 12) {
-          state.direction = -1;
-        }
-        // 最初の場札が2なら、最初の手番に+2枚のドローを課す。
-        // 対応できるのは2のカードのみで、出さない場合は2枚引く。
-        state.drawPenalty = firstCard.rank === 2 ? 2 : 0;
-        state.turn = state.dealer;
-        state.phase = 'PLAYING';
-        showCallout(
-          RANK_NAMES[firstCard.rank],
-          '最初の場札: ' + SUIT_INFO[firstCard.suit].name + ' ' + rankLabel(firstCard.rank)
-        );
-        if (firstCard.rank === 2) {
-          document.getElementById('statusMsg').textContent =
-            '開始時の場札は2！「' + state.names[state.turn] + '」は2を出すか、山札から2枚引いてください';
-        } else if (firstCard.rank === 12) {
-          document.getElementById('statusMsg').textContent =
-            '開始時の場札はQ（' + RANK_NAMES[12] + '）！時計回りで親の「' + state.names[state.turn] + '」からスタート';
+        if (count < total) {
+          const target = (startTarget + count) % 4;
+          if (state.deck.length > 0) {
+            animateDealCard(target);
+            state.hands[target].push(state.deck.pop());
+          }
+          count++;
+          render();
+          state.dealTimer = setTimeout(dealOne, 115);
         } else {
-          document.getElementById('statusMsg').textContent =
-            '配牌完了！親の「' + state.names[state.turn] + '」から反時計回りにスタート';
-        }
-        render();
-        if (state.turn !== 0) {
-          scheduleAiTurn();
+          const firstCard = state.deck.pop();
+          state.discard.push(firstCard);
+          state.openingEight = firstCard.rank === 8;
+          if (firstCard.rank === 12) {
+            state.direction = -1;
+          }
+          // 最初の場札が2なら、最初の手番に+2枚のドローを課す。
+          // 対応できるのは2のカードのみで、出さない場合は2枚引く。
+          state.drawPenalty = firstCard.rank === 2 ? 2 : 0;
+          state.turn = state.dealer;
+          state.phase = 'PLAYING';
+          showCallout(
+            RANK_NAMES[firstCard.rank],
+            '最初の場札: ' + SUIT_INFO[firstCard.suit].name + ' ' + rankLabel(firstCard.rank)
+          );
+          if (firstCard.rank === 2) {
+            document.getElementById('statusMsg').textContent =
+              '開始時の場札は2！「' + state.names[state.turn] + '」は2を出すか、山札から2枚引いてください';
+          } else if (firstCard.rank === 12) {
+            document.getElementById('statusMsg').textContent =
+              '開始時の場札はQ（' + RANK_NAMES[12] + '）！時計回りで親の「' + state.names[state.turn] + '」からスタート';
+          } else {
+            document.getElementById('statusMsg').textContent =
+              '配牌完了！親の「' + state.names[state.turn] + '」から反時計回りにスタート';
+          }
+          render();
+          if (state.turn !== 0) {
+            scheduleAiTurn();
+          }
         }
       }
+      dealOne();
     }
-    dealOne();
+
+    beginNormalDeal();
   }
 
   function topDiscard() {
@@ -1263,12 +1414,46 @@
     }
   }
 
+  function animateDrawCard(playerIdx, delayMs) {
+    const deckEl = document.getElementById('deckBtn');
+    const targetBox = document.getElementById(playerIdx === 0 ? 'myHand' : 'pBox' + playerIdx);
+    if (!deckEl || !targetBox) return;
+
+    const fromRect = deckEl.getBoundingClientRect();
+    const toRect = targetBox.getBoundingClientRect();
+    const w = Math.max(22, Math.min(44, fromRect.width * 0.55 || 28));
+    const h = Math.max(34, Math.min(64, fromRect.height * 0.55 || 42));
+    const startX = fromRect.left + fromRect.width / 2 - w / 2;
+    const startY = fromRect.top + fromRect.height / 2 - h / 2;
+    const endX = toRect.left + toRect.width / 2 - w / 2;
+    const endY = toRect.top + toRect.height / 2 - h / 2;
+
+    const flying = document.createElement('div');
+    flying.className = 'draw-flying';
+    flying.style.left = startX + 'px';
+    flying.style.top = startY + 'px';
+    flying.style.width = w + 'px';
+    flying.style.height = h + 'px';
+    flying.style.opacity = '0';
+    document.body.appendChild(flying);
+
+    const dx = endX - startX;
+    const dy = endY - startY;
+    const anim = flying.animate([
+      { transform: 'translate(0px, 0px) scale(0.95)', opacity: 1 },
+      { transform: 'translate(' + (dx * 0.5) + 'px, ' + (dy * 0.5 - 16) + 'px) scale(1.06)', opacity: 1, offset: 0.6 },
+      { transform: 'translate(' + dx + 'px, ' + dy + 'px) scale(0.85)', opacity: 0.15 }
+    ], { duration: 360, delay: delayMs || 0, easing: 'ease-in-out', fill: 'forwards' });
+    anim.onfinish = function() { flying.remove(); };
+  }
+
   function executeDraw(playerIdx) {
     if (state.drawPenalty > 0) {
       const n = state.drawPenalty;
       for (let i = 0; i < n; i++) {
         const c = drawCardSafe();
         if (!c) { triggerDeckEmptyZeroWin(playerIdx); return; }
+        animateDrawCard(playerIdx, i * 90);
         state.hands[playerIdx].push(c);
       }
       state.drawPenalty = 0;
@@ -1287,6 +1472,7 @@
       triggerDeckEmptyZeroWin(playerIdx);
       return;
     }
+    animateDrawCard(playerIdx, 0);
     state.hands[playerIdx].push(drawn);
     // 手札が2枚以上になったらりっちょき宣言をリセット
     if (state.hands[playerIdx].length > 1) state.declaredOneCard[playerIdx] = false;
@@ -1296,63 +1482,106 @@
     if (state.turn !== 0) scheduleAiTurn();
   }
 
-  function handleInterruptMulti(countNeeded) {
-    if (state.phase !== 'PLAYING' || state.turn !== 0) return;
+  function playMultiCards(playerIdx, countNeeded) {
+    if (state.phase !== 'PLAYING' || state.turn !== playerIdx || state.playAnimating) return false;
     const top = topDiscard();
-    if (!top) return;
+    if (!top) return false;
+    if (!state.openingEight && top.rank !== 2 && state.drawPenalty > 0) return false;
+
     const matching = [];
-    state.hands[0].forEach(function(c, idx) {
+    state.hands[playerIdx].forEach(function(c, idx) {
       if (c.rank === top.rank) matching.push(idx);
     });
-    if (matching.length < countNeeded) return;
+    if (matching.length < countNeeded) return false;
+
+    const remainingAfter = state.hands[playerIdx].length - countNeeded;
+    if (remainingAfter === 0 && !canZeroHandWin()) return false;
 
     const toRemove = matching.slice(0, countNeeded).sort(function(a, b) { return b - a; });
-    const lastCard = state.hands[0][toRemove[0]];
-    const handCardEls = document.querySelectorAll('#myHand .card');
-    const sourceEl = handCardEls[toRemove[0]] || null;
+    const lastCard = state.hands[playerIdx][toRemove[0]];
+    let sourceEl = null;
+    if (playerIdx === 0) {
+      const handCardEls = document.querySelectorAll('#myHand .card');
+      sourceEl = handCardEls[toRemove[0]] || null;
+    }
 
     state.playAnimating = true;
 
-    animatePlayCardToDiscard(0, sourceEl, lastCard, function() {
+    animatePlayCardToDiscard(playerIdx, sourceEl, lastCard, function() {
       if (state.phase !== 'PLAYING') return;
       const ascIndices = toRemove.slice().sort(function(a, b) { return a - b; });
-      const cardsToDiscard = ascIndices.map(function(origIdx) { return state.hands[0][origIdx]; });
+      const cardsToDiscard = ascIndices.map(function(origIdx) { return state.hands[playerIdx][origIdx]; });
       toRemove.forEach(function(idx) {
-        state.hands[0].splice(idx, 1);
+        state.hands[playerIdx].splice(idx, 1);
       });
       cardsToDiscard.forEach(function(c) {
         state.discard.push(c);
       });
-      state.lastDiscarder = 0;
+      state.lastDiscarder = playerIdx;
+      state.openingEight = false;
 
+      if (lastCard.rank === 2) {
+        state.drawPenalty += countNeeded * 2;
+      }
       state.soreMultiplier = countNeeded === 3 ? 3 : 1;
       state.declaredSuit = null;
-      const label = countNeeded === 2 ? '2枚出し！' : 'カン！';
-      showCallout(label, RANK_NAMES[lastCard.rank] + ' ×' + countNeeded);
 
-    if (state.hands[0].length > 1) state.declaredOneCard[0] = false;
-    if (state.hands[0].length === 1) state.declaredOneCard[0] = false;
-    if (state.hands[0].length === 0) {
-      if (!state.declaredOneCard[0]) {
-        loseForMissingDeclaration(0);
-        return;
+      const rankCallout = RANK_NAMES[lastCard.rank] + '乗り！';
+      const subCallout = lastCard.rank === 2
+        ? state.names[playerIdx] + ': ' + RANK_NAMES[lastCard.rank] + '乗り ×' + countNeeded + '（累積ドロー +' + state.drawPenalty + '枚）'
+        : state.names[playerIdx] + ': ' + RANK_NAMES[lastCard.rank] + '乗り ×' + countNeeded;
+      showCallout(rankCallout, subCallout);
+
+      if (state.hands[playerIdx].length > 1) {
+        state.declaredOneCard[playerIdx] = false;
+      } else if (state.hands[playerIdx].length === 1 && playerIdx !== 0 && !state.declaredOneCard[playerIdx]) {
+        state.declaredOneCard[playerIdx] = true;
+        setTimeout(function() {
+          showCallout('りっちょき！', state.names[playerIdx] + 'が1枚になったことを宣言！');
+          document.getElementById('statusMsg').textContent =
+            state.names[playerIdx] + 'が「りっちょき！」を宣言しました';
+        }, 400);
       }
-      const allowZeroWin = canZeroHandWin();
-      if (allowZeroWin) {
-        finishRound(0, 'あなたが手札を出し切って上がり！');
-        return;
+
+      if (state.hands[playerIdx].length === 0) {
+        if (!state.declaredOneCard[playerIdx]) {
+          loseForMissingDeclaration(playerIdx);
+          return;
+        }
+        if (canZeroHandWin()) {
+          finishRound(playerIdx, state.names[playerIdx] + 'が手札を出し切って上がり！');
+          return;
+        } else {
+          const c = drawCardSafe();
+          if (c) {
+            state.hands[playerIdx].push(c);
+            state.declaredOneCard[playerIdx] = false;
+          }
+          if (!c) { triggerDeckEmptyZeroWin(playerIdx); return; }
+          showCallout('出し切り不可', state.names[playerIdx] + 'は1枚ドローして続行');
+          document.getElementById('statusMsg').textContent =
+            state.names[playerIdx] + 'は手札を出し切ったため1枚引いて続行します';
+        }
+      }
+
+      if (lastCard.rank === 2) {
+        document.getElementById('statusMsg').textContent =
+          state.names[playerIdx] + 'が「' + RANK_NAMES[2] + '乗り」を' + countNeeded + '枚出し！累積ドローが +' + state.drawPenalty + '枚 に！';
       } else {
-        const c = drawCardSafe();
-        if (c) state.hands[0].push(c);
-        if (!c) { triggerDeckEmptyZeroWin(0); return; }
-        showCallout('出し切り不可', '1枚ドローして続行');
-        document.getElementById('statusMsg').textContent = '手札を出し切ったため1枚引いて続行します';
+        document.getElementById('statusMsg').textContent =
+          state.names[playerIdx] + 'が「' + RANK_NAMES[lastCard.rank] + '乗り」を' + countNeeded + '枚出しました';
       }
-    }
-      state.turn = nextIndex(0, 1);
+
+      state.turn = nextIndex(playerIdx, 1);
       render();
-      if (state.turn !== 0) scheduleAiTurn();
+      if (state.turn !== 0 && state.phase === 'PLAYING') scheduleAiTurn();
     });
+    return true;
+  }
+
+  function handleInterruptMulti(countNeeded) {
+    if (state.phase !== 'PLAYING' || state.turn !== 0) return;
+    playMultiCards(0, countNeeded);
   }
 
   function canSoreSore(playerIdx) {
@@ -1409,6 +1638,25 @@
         showCallout('ソレソレ！！', state.names[p] + 'が上がり宣言！');
         beginSoreSoreCall(p, state.names[p] + 'が「ソレソレ！！」で上がり！（合計: ' + handSum(state.hands[p]) + '）');
         return;
+      }
+
+      const top = topDiscard();
+      const multiOptions = [];
+      if (top && (state.openingEight || top.rank === 2 || state.drawPenalty === 0)) {
+        const sameRankCount = state.hands[p].filter(function(c) { return c.rank === top.rank; }).length;
+        if (sameRankCount >= 3 && (state.hands[p].length - 3 > 0 || canZeroHandWin())) {
+          multiOptions.push(3);
+        }
+        if (sameRankCount >= 2 && (state.hands[p].length - 2 > 0 || canZeroHandWin())) {
+          multiOptions.push(2);
+        }
+      }
+
+      const probEl = document.getElementById('cpuMultiProbSelect');
+      const cpuMultiProb = probEl ? parseFloat(probEl.value) : 0.75;
+      if (multiOptions.length > 0 && Math.random() < cpuMultiProb) {
+        const pickedCount = multiOptions[0];
+        if (playMultiCards(p, pickedCount)) return;
       }
 
       const playableIdx = [];
@@ -1772,6 +2020,28 @@
     document.getElementById('closeRulesBtn').addEventListener('click', function() { closeModal('rulesModal'); });
     const counterButton = document.getElementById('counterBtn');
     if (counterButton) counterButton.addEventListener('click', acceptCounterCall);
+    function renderScoreModal() {
+      const tbody = document.getElementById('scoreModalBody');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+      for (let i = 0; i < 4; i++) {
+        const tr = document.createElement('tr');
+        const debtText = state.debts[i] > 0 ? '黒石 ' + state.debts[i] + '個' : 'なし';
+        tr.innerHTML =
+          '<td><strong>' + state.names[i] + '</strong>' + (state.dealer === i ? ' <span class="oya-badge">親</span>' : '') + '</td>' +
+          '<td>' + state.scores[i] + '個</td>' +
+          '<td>' + debtText + '</td>';
+        tbody.appendChild(tr);
+      }
+    }
+
+    document.getElementById('scoreBtn').addEventListener('click', function() {
+      renderScoreModal();
+      openModal('scoreModal');
+    });
+    document.getElementById('closeScoreBtn').addEventListener('click', function() {
+      closeModal('scoreModal');
+    });
     document.getElementById('resetBtn').addEventListener('click', function() {
       state.scores = [10, 10, 10, 10];
       state.startScores = [10, 10, 10, 10];
@@ -1780,6 +2050,7 @@
       state.counterAvailable = false;
       state.counterTarget = null;
       state.dealer = 0;
+      closeModal('scoreModal');
       prepareRound();
     });
     document.getElementById('nextRoundBtn').addEventListener('click', function() {
