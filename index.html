@@ -451,7 +451,9 @@
     padding:12px 14px; margin:10px 0; background:#0f172a;
     border:1px solid #475569; border-radius:9px; font-size:0.95rem;
   }
-  .setting-row select { background:#1e293b; color:#fff; border:1px solid #64748b; border-radius:6px; padding:7px 10px; font-weight:bold; }
+  .setting-row select { background:#1e293b; color:#fff; border:1px solid #64748b; border-radius:6px; padding:7px 10px; font-weight:bold; max-width:210px; }
+  .sub-modal-section { margin-top: 14px; padding-top: 10px; border-top: 1px solid #334155; }
+  .sub-modal-section h3 { margin: 0 0 8px; font-size: 1rem; color: #93c5fd; }
   .score-table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 0.9rem; }
   .score-table th, .score-table td { border: 1px solid #334155; padding: 6px 10px; text-align: center; }
   .score-table th { background: #0f172a; }
@@ -546,10 +548,10 @@
 
     <div class="suit-picker" id="suitPicker">
       <span class="suit-picker-label">次の柄を指定:</span>
-      <button type="button" class="btn-sub suit-pick-btn" data-suit="S"><span class="suit-symbol">♠</span><span class="suit-vertical-name">イモ</span></button>
-      <button type="button" class="btn-sub suit-pick-btn" style="color:#fca5a5;" data-suit="H"><span class="suit-symbol">♥</span><span class="suit-vertical-name">ハー</span></button>
-      <button type="button" class="btn-sub suit-pick-btn" style="color:#fca5a5;" data-suit="D"><span class="suit-symbol">♦</span><span class="suit-vertical-name">菱</span></button>
-      <button type="button" class="btn-sub suit-pick-btn" data-suit="C"><span class="suit-symbol">♣</span><span class="suit-vertical-name">みつお</span></button>
+      <button type="button" class="btn-sub suit-pick-btn" data-suit="S"><span class="suit-symbol">♠</span><span class="suit-vertical-name" id="suitPickNameS">イモ</span></button>
+      <button type="button" class="btn-sub suit-pick-btn" style="color:#fca5a5;" data-suit="H"><span class="suit-symbol">♥</span><span class="suit-vertical-name" id="suitPickNameH">ハー</span></button>
+      <button type="button" class="btn-sub suit-pick-btn" style="color:#fca5a5;" data-suit="D"><span class="suit-symbol">♦</span><span class="suit-vertical-name" id="suitPickNameD">菱</span></button>
+      <button type="button" class="btn-sub suit-pick-btn" data-suit="C"><span class="suit-symbol">♣</span><span class="suit-vertical-name" id="suitPickNameC">みつお</span></button>
     </div>
   </div>
 
@@ -614,8 +616,30 @@
         <option value="off" selected>OFF</option>
       </select>
     </label>
+    <div class="setting-row">
+      <span>カード名設定</span>
+      <button type="button" class="btn-sub" id="openCardNameBtn" style="padding:7px 14px;">カード名・柄の呼び方を選択</button>
+    </div>
     <div style="text-align:right; margin-top:14px;">
       <button type="button" class="btn-primary" id="closeSettingsBtn" style="padding:6px 18px; font-size:0.9rem;">閉じる</button>
+    </div>
+  </div>
+</div>
+
+<!-- カード名設定モーダル -->
+<div class="modal-backdrop" id="cardNameModal">
+  <div class="modal">
+    <h2>カード名設定</h2>
+    <div class="sub-modal-section" style="margin-top:4px; padding-top:0; border-top:none;">
+      <h3>各カードの名前</h3>
+      <div id="rankNameRows"></div>
+    </div>
+    <div class="sub-modal-section">
+      <h3>各柄の呼び方</h3>
+      <div id="suitNameRows"></div>
+    </div>
+    <div style="text-align:right; margin-top:14px;">
+      <button type="button" class="btn-primary" id="closeCardNameBtn" style="padding:6px 18px; font-size:0.9rem;">決定</button>
     </div>
   </div>
 </div>
@@ -673,11 +697,32 @@
   layoutSelect.value = initialLayout;
   applyLayout(initialLayout);
   layoutSelect.addEventListener('change', function() { applyLayout(layoutSelect.value); });
+  const SUIT_OPTIONS = {
+    D: ['菱', 'ひし'],
+    C: ['みつお', 'みつば', 'みつ'],
+    H: ['ハー', 'ハート', 'ハツ'],
+    S: ['イモ', '芋の葉', 'TJ']
+  };
   const SUIT_INFO = {
     S: { symbol: '♠', name: 'イモ', color: 'black' },
     H: { symbol: '♥', name: 'ハー', color: 'red' },
     D: { symbol: '♦', name: '菱', color: 'red' },
     C: { symbol: '♣', name: 'みつお', color: 'black' }
+  };
+  const RANK_OPTIONS = {
+    1: ['ピィユ', 'ドピュ'],
+    2: ['いいから引け！！'],
+    3: ['さんちゃん', 'さんちゃん二郎ちゃん昨日も今日も'],
+    4: ['アフォー', 'あほ', 'もちづき'],
+    5: ['カルロス', 'タンス', 'ゴーン'],
+    6: ['セックス！', 'シックス'],
+    7: ['セボーン', 'セーブン'],
+    8: ['エイトマン！', 'エェェイトマン！'],
+    9: ['むっこし'],
+    10: ['ブヒ'],
+    11: ['こどつ'],
+    12: ['バッコ'],
+    13: ['ドッスン']
   };
   const RANK_NAMES = {
     1: 'ピィユ',
@@ -687,10 +732,10 @@
     5: 'カルロス',
     6: 'セックス！',
     7: 'セボーン',
-    8: 'エイトマン！！',
+    8: 'エイトマン！',
     9: 'むっこし',
     10: 'ブヒ',
-    11: '小ドツ',
+    11: 'こどつ',
     12: 'バッコ',
     13: 'ドッスン'
   };
@@ -915,6 +960,9 @@
         const firstCard = state.deck.pop();
         state.discard.push(firstCard);
         state.openingEight = firstCard.rank === 8;
+        if (firstCard.rank === 12) {
+          state.direction = -1;
+        }
         // 最初の場札が2なら、最初の手番に+2枚のドローを課す。
         // 対応できるのは2のカードのみで、出さない場合は2枚引く。
         state.drawPenalty = firstCard.rank === 2 ? 2 : 0;
@@ -927,6 +975,9 @@
         if (firstCard.rank === 2) {
           document.getElementById('statusMsg').textContent =
             '開始時の場札は2！「' + state.names[state.turn] + '」は2を出すか、山札から2枚引いてください';
+        } else if (firstCard.rank === 12) {
+          document.getElementById('statusMsg').textContent =
+            '開始時の場札はQ（' + RANK_NAMES[12] + '）！時計回りで親の「' + state.names[state.turn] + '」からスタート';
         } else {
           document.getElementById('statusMsg').textContent =
             '配牌完了！親の「' + state.names[state.turn] + '」から反時計回りにスタート';
@@ -1542,6 +1593,10 @@
     if (counterBtn) counterBtn.classList.toggle('show', state.phase === 'COUNTER' && state.counterAvailable);
     document.getElementById('dirBadge').textContent =
       state.direction === 1 ? '進行: 反時計回り ↺' : '進行: 時計回り ↻';
+    SUITS.forEach(function(s) {
+      const labelEl = document.getElementById('suitPickName' + s);
+      if (labelEl) labelEl.textContent = SUIT_INFO[s].name;
+    });
 
     const suitDisplay = document.getElementById('declaredSuitDisplay');
     if (state.declaredSuit) {
@@ -1730,6 +1785,64 @@
     document.getElementById('nextRoundBtn').addEventListener('click', function() {
       closeModal('resultModal');
       prepareRound();
+    });
+
+    const rankRowsEl = document.getElementById('rankNameRows');
+    const suitRowsEl = document.getElementById('suitNameRows');
+    const rankOrder = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
+    rankOrder.forEach(function(r) {
+      const row = document.createElement('label');
+      row.className = 'setting-row';
+      const span = document.createElement('span');
+      span.textContent = rankLabel(r);
+      const sel = document.createElement('select');
+      sel.id = 'rankNameSelect_' + r;
+      (RANK_OPTIONS[r] || [RANK_NAMES[r]]).forEach(function(optName) {
+        const opt = document.createElement('option');
+        opt.value = optName;
+        opt.textContent = optName;
+        if (RANK_NAMES[r] === optName) opt.selected = true;
+        sel.appendChild(opt);
+      });
+      sel.addEventListener('change', function() {
+        RANK_NAMES[r] = sel.value;
+        render();
+      });
+      row.appendChild(span);
+      row.appendChild(sel);
+      rankRowsEl.appendChild(row);
+    });
+
+    const suitOrder = ['D', 'C', 'H', 'S'];
+    suitOrder.forEach(function(s) {
+      const row = document.createElement('label');
+      row.className = 'setting-row';
+      const span = document.createElement('span');
+      span.textContent = SUIT_INFO[s].symbol + ' (' + SUIT_OPTIONS[s][0] + '系)';
+      const sel = document.createElement('select');
+      sel.id = 'suitNameSelect_' + s;
+      (SUIT_OPTIONS[s] || [SUIT_INFO[s].name]).forEach(function(optName) {
+        const opt = document.createElement('option');
+        opt.value = optName;
+        opt.textContent = optName;
+        if (SUIT_INFO[s].name === optName) opt.selected = true;
+        sel.appendChild(opt);
+      });
+      sel.addEventListener('change', function() {
+        SUIT_INFO[s].name = sel.value;
+        render();
+      });
+      row.appendChild(span);
+      row.appendChild(sel);
+      suitRowsEl.appendChild(row);
+    });
+
+    document.getElementById('openCardNameBtn').addEventListener('click', function() {
+      openModal('cardNameModal');
+    });
+    document.getElementById('closeCardNameBtn').addEventListener('click', function() {
+      closeModal('cardNameModal');
+      render();
     });
 
     const suitButtons = document.querySelectorAll('#suitPicker button[data-suit]');
