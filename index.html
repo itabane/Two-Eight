@@ -76,7 +76,7 @@
     flex: 1;
     position: relative;
     display: grid;
-    grid-template-rows: 110px 1fr 195px;
+    grid-template-rows: minmax(115px, auto) 1fr 195px;
     grid-template-columns: 160px 1fr 160px;
     padding: 8px;
   }
@@ -96,7 +96,7 @@
     box-shadow: 0 0 16px rgba(251, 191, 36, 0.5);
     background: rgba(251, 191, 36, 0.14);
   }
-  .p-top { grid-column: 2; grid-row: 1; justify-self: center; width: 320px; }
+  .p-top { grid-column: 2; grid-row: 1; justify-self: center; align-self: start; width: 340px; min-height: 110px; z-index: 6; }
   .p-left { grid-column: 1; grid-row: 2; align-self: center; height: 220px; }
   .p-right { grid-column: 3; grid-row: 2; align-self: center; height: 220px; }
   .p-bottom {
@@ -120,9 +120,10 @@
     border-radius: 4px;
   }
   .cpu-cards { display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap; justify-content: center; }
-  /* 対面CPUの手札は折り返さず横一列で表示 */
-  .p-top .cpu-cards { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; overflow-y: hidden; justify-content: flex-start; scrollbar-width: thin; }
+  /* 対面CPUの手札は折り返さず横一列で表示し、下側が見切れないようにする */
+  .p-top .cpu-cards { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; overflow-y: visible; justify-content: flex-start; padding-bottom: 4px; scrollbar-width: thin; }
   .p-top .card-back { flex: 0 0 auto; }
+  .p-top .card { flex: 0 0 auto; }
   .deal-flying { position: fixed; z-index: 80; pointer-events: none; width: 28px; height: 42px; border-radius: 4px; background: repeating-linear-gradient(45deg, #1e3a8a, #1e3a8a 4px, #1d4ed8 4px, #1d4ed8 8px); border: 1.5px solid #e2e8f0; box-shadow: 0 3px 8px rgba(0,0,0,.5); }
   .draw-flying {
     position: fixed;
@@ -189,12 +190,12 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 10px;
+    gap: 16px;
     position: relative;
     z-index: 5;
   }
   .status-banner {
-    background: rgba(0,0,0,0.6);
+    background: rgba(0,0,0,0.65);
     padding: 6px 16px;
     border-radius: 999px;
     font-size: 0.92rem;
@@ -202,10 +203,37 @@
     color: #fef08a;
     text-align: center;
     max-width: 95%;
+    position: relative;
+    z-index: 20;
+    margin-bottom: 6px;
   }
-  .piles { display: flex; align-items: center; gap: 28px; }
-  .declared-suit-display { padding: 5px 14px; border-radius: 8px; background: rgba(180,83,9,0.88); border: 1px solid #fbbf24; color: #fff7ed; font-weight: 800; font-size: 0.95rem; text-align: center; box-shadow: 0 0 12px rgba(251,191,36,0.25); }
-  .pile-wrap { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .piles {
+    display: flex;
+    align-items: center;
+    gap: 64px;
+    margin: 18px 0 14px;
+  }
+  .declared-suit-display {
+    padding: 5px 14px;
+    border-radius: 8px;
+    background: rgba(180,83,9,0.88);
+    border: 1px solid #fbbf24;
+    color: #fff7ed;
+    font-weight: 800;
+    font-size: 0.95rem;
+    text-align: center;
+    box-shadow: 0 0 12px rgba(251,191,36,0.25);
+    position: relative;
+    z-index: 20;
+    margin-top: 10px;
+  }
+  .pile-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    position: relative;
+  }
   .pile-label { font-size: 0.75rem; color: #cbd5e1; }
   #discardNameLabel { display: none !important; }
   .deck-pile {
@@ -222,11 +250,26 @@
     font-weight: bold;
     font-size: 0.9rem;
     cursor: pointer;
+    position: relative;
+    z-index: 15;
     transition: transform 0.12s;
   }
   .deck-pile:hover { transform: translateY(-3px); }
   .deck-pile.disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
 
+  #discardSlot {
+    position: relative;
+    width: var(--card-w);
+    height: var(--card-h);
+    margin: 14px;
+    z-index: 6;
+  }
+  #discardSlot .discard-stacked-card {
+    position: absolute;
+    inset: 0;
+    transform: translate(var(--dx, 0px), var(--dy, 0px)) rotate(var(--rot, 0deg));
+    transition: transform 0.16s ease-out;
+  }
   .card {
     width: var(--card-w);
     height: var(--card-h);
@@ -425,18 +468,19 @@
   body.layout-mobile .controls button { padding: 5px 7px; font-size: 0.72rem; }
   body.layout-mobile .board {
     grid-template-columns: 58px minmax(0, 1fr) 58px;
-    grid-template-rows: 78px minmax(0, 1fr) 180px;
+    grid-template-rows: minmax(84px, auto) minmax(0, 1fr) 180px;
     padding: 5px;
   }
   body.layout-mobile { --card-w: 54px; --card-h: 78px; }
-  body.layout-mobile .p-top { width: min(100%, 230px); }
+  body.layout-mobile .p-top { width: min(100%, 240px); min-height: 80px; }
   body.layout-mobile .p-left, body.layout-mobile .p-right { height: 190px; padding: 4px 2px; }
   body.layout-mobile .p-left .p-header, body.layout-mobile .p-right .p-header {
     writing-mode: vertical-rl; text-orientation: upright; gap: 3px; font-size: 0.72rem;
   }
   body.layout-mobile .cpu-cards { gap: 2px; max-width: 54px; }
-  body.layout-mobile .p-top .cpu-cards { max-width: 100%; overflow-x: auto; flex-wrap: nowrap; justify-content: flex-start; }
+  body.layout-mobile .p-top .cpu-cards { max-width: 100%; overflow-x: auto; overflow-y: visible; flex-wrap: nowrap; justify-content: flex-start; padding-bottom: 3px; }
   body.layout-mobile .p-top .card-back { width: 18px; height: 27px; flex: 0 0 auto; }
+  body.layout-mobile .p-top .card { flex: 0 0 auto; }
   body.layout-mobile .card-back { width: 18px; height: 27px; }
   body.layout-mobile .p-bottom { padding: 6px; }
   body.layout-mobile .p-bottom .action-bar { gap: 5px; }
@@ -457,11 +501,15 @@
   body.layout-mobile .card .bottom-right { font-size: 0.58rem; right: 3px; bottom: 3px; }
   body.layout-mobile .card .court-mark { font-size: 1.7rem; }
   body.layout-mobile .card .court-suit { font-size: 1rem; }
-  body.layout-mobile .piles { gap: 12px; }
-  body.layout-mobile .status-banner { font-size: 0.72rem; padding: 5px 8px; }
+  body.layout-mobile .center-area { gap: 12px; }
+  body.layout-mobile .piles { gap: 44px; margin: 14px 0 10px; }
+  body.layout-mobile #discardSlot { margin: 10px; }
+  body.layout-mobile .pot-display { margin-top: 10px; font-size: 0.75rem; }
+  body.layout-mobile .declared-suit-display { margin-top: 8px; font-size: 0.78rem; padding: 4px 10px; }
+  body.layout-mobile .status-banner { font-size: 0.72rem; padding: 5px 8px; margin-bottom: 4px; }
   body.layout-mobile .pile-label { font-size: 0.65rem; writing-mode: vertical-rl; text-orientation: upright; }
   body.layout-mobile .callout { bottom: 190px; max-width: 90vw; padding: 9px 14px; font-size: 1.15rem; }
-  body.layout-pc .board { grid-template-columns: 160px minmax(0, 1fr) 160px; grid-template-rows: 110px minmax(0, 1fr) 195px; }
+  body.layout-pc .board { grid-template-columns: 160px minmax(0, 1fr) 160px; grid-template-rows: minmax(115px, auto) minmax(0, 1fr) 195px; }
   body.layout-pc { --card-w: 72px; --card-h: 104px; }
   .layout-choice { display:flex; align-items:center; gap:4px; font-size:0.8rem; }
 
@@ -505,26 +553,45 @@
   .player-box .p-header { flex-direction:column; gap:2px; width:100%; }
   .p-bottom .p-header { flex-wrap:wrap; max-width:48%; }
   .stone-row {
-    display:flex; align-items:center; gap:2px; flex-wrap:wrap; justify-content:center;
+    display:flex; flex-direction:column; align-items:center; gap:2px;
     min-height:14px; max-width:100%; margin-top:2px;
   }
-  .p-left .stone-row, .p-right .stone-row { max-width:136px; }
-  .p-top .stone-row { max-width:290px; }
-  .p-bottom .stone-row { justify-content:flex-start; max-width:220px; margin-top:0; }
-  .pot-display .stone-row { max-width:240px; margin-top:0; }
+  .stone-chunk {
+    display:flex; align-items:center; gap:2px; flex-wrap:nowrap; justify-content:center;
+  }
+  .p-bottom .stone-row { align-items:flex-start; margin-top:0; }
+  .p-bottom .stone-chunk { justify-content:flex-start; }
+  .pot-display .stone-row { align-items:flex-start; margin-top:0; }
+  .pot-display .stone-chunk { justify-content:flex-start; }
+  .stone-flying {
+    position: fixed;
+    z-index: 99998;
+    pointer-events: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.65);
+  }
+  .stone-flying.white {
+    background: radial-gradient(circle at 32% 28%, #fff 0%, #f8fafc 38%, #cbd5e1 78%, #94a3b8 100%);
+    border: 1px solid #e2e8f0;
+  }
+  .stone-flying.black {
+    background: radial-gradient(circle at 32% 28%, #64748b 0%, #1e293b 42%, #020617 85%, #000 100%);
+    border: 1px solid #475569;
+  }
   .go-stone { display:inline-block; flex:0 0 auto; width:11px; height:11px; border-radius:50%; background:radial-gradient(circle at 32% 28%, #fff 0%, #f8fafc 38%, #cbd5e1 78%, #94a3b8 100%); border:1px solid #e2e8f0; box-shadow:1px 1px 2px rgba(0,0,0,.45), inset -1px -1px 2px rgba(100,116,139,.35); }
   .black-stone { display:inline-block; flex:0 0 auto; width:11px; height:11px; border-radius:50%; background:radial-gradient(circle at 32% 28%, #64748b 0%, #1e293b 42%, #020617 85%, #000 100%); border:1px solid #475569; box-shadow:1px 1px 2px rgba(0,0,0,.6), inset -1px -1px 2px rgba(255,255,255,.15); }
-  .pot-display { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:5px; color:#fff; font-weight:bold; font-size:.82rem; margin-top:2px; max-width:100%; }
+  .pot-display { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:5px; color:#fff; font-weight:bold; font-size:.82rem; margin-top:14px; max-width:100%; position:relative; z-index:20; }
   body.layout-mobile .p-left .p-header, body.layout-mobile .p-right .p-header {
     writing-mode:horizontal-tb; text-orientation:mixed; font-size:0.66rem;
   }
   body.layout-mobile .p-left .p-title-line, body.layout-mobile .p-right .p-title-line {
     flex-direction:column; gap:1px; line-height:1.1;
   }
-  body.layout-mobile .p-left .stone-row, body.layout-mobile .p-right .stone-row { max-width:52px; gap:1.5px; }
-  body.layout-mobile .p-top .stone-row { max-width:200px; }
+  body.layout-mobile .stone-row { gap:1.5px; }
+  body.layout-mobile .stone-chunk { gap:1.5px; }
   body.layout-mobile .p-bottom .p-header { max-width:55%; }
-  body.layout-mobile .p-bottom .stone-row { max-width:140px; }
   body.layout-mobile .go-stone, body.layout-mobile .black-stone { width:8px; height:8px; }
   .btn-counter { display:none; background:#fbbf24; color:#111827; border:2px solid #fff; font-weight:900; }
   .btn-counter.show { display:inline-block; }
@@ -678,15 +745,15 @@
     <label class="setting-row" for="safeSoreSelect">
       <span>誤ソレソレ！！防止</span>
       <select id="safeSoreSelect">
-        <option value="on">ON</option>
-        <option value="off" selected>OFF</option>
+        <option value="on" selected>ON</option>
+        <option value="off">OFF</option>
       </select>
     </label>
     <label class="setting-row" for="zeroHandWinSelect">
       <span>素上がり</span>
       <select id="zeroHandWinSelect">
-        <option value="on">ON</option>
-        <option value="off" selected>OFF</option>
+        <option value="on" selected>ON</option>
+        <option value="off">OFF</option>
       </select>
     </label>
     <div class="setting-row">
@@ -924,8 +991,19 @@
     playTimer: null,
     playAnimating: false,
     revealPlayer: null,
-    revealTimer: null
+    revealTimer: null,
+    zeroWinTimer: null
   };
+
+  function repayDebtsIfPossible(playerIdx) {
+    let repaid = 0;
+    while (state.debts[playerIdx] > 0 && state.scores[playerIdx] >= 10) {
+      state.scores[playerIdx] -= 10;
+      state.debts[playerIdx] -= 1;
+      repaid++;
+    }
+    return repaid;
+  }
 
   function payStones(playerIdx, amount) {
     while (state.scores[playerIdx] < amount) {
@@ -933,6 +1011,7 @@
       state.debts[playerIdx] += 1;
     }
     state.scores[playerIdx] -= amount;
+    repayDebtsIfPossible(playerIdx);
   }
 
   function rankLabel(r) {
@@ -1011,6 +1090,7 @@
     clearTimeout(state.dealTimer);
     clearTimeout(state.playTimer);
     clearTimeout(state.revealTimer);
+    clearTimeout(state.zeroWinTimer);
     state.playAnimating = false;
     state.revealPlayer = null;
     state.phase = 'READY';
@@ -1135,9 +1215,12 @@
     state.phase = 'DEALING';
     // ラウンド開始時点のスコアを記録（場に出した碁石を含む収支計算用）
     state.startScores = state.scores.slice();
+    const potTargetEl = document.getElementById('potStones') || document.querySelector('.pot-display');
     for (let i = 0; i < 4; i++) {
+      const fromPlayerEl = document.getElementById('pStones' + i) || document.getElementById('pBox' + i);
       payStones(i, 1);
       state.pot += 1;
+      animateStoneMove(fromPlayerEl, potTargetEl, 1, false, i * 65);
     }
     render();
     const startBtn = document.getElementById('startBtn');
@@ -1172,6 +1255,7 @@
           state.dealTimer = setTimeout(dealOne, 115);
         } else {
           const firstCard = state.deck.pop();
+          firstCard._messy = makeWideMessyOffset(null, 0.65);
           state.discard.push(firstCard);
           state.openingEight = firstCard.rank === 8;
           if (firstCard.rank === 12) {
@@ -1205,6 +1289,35 @@
     }
 
     beginNormalDeal();
+  }
+
+  function makeWideMessyOffset(prev, spreadBoost) {
+    const boost = spreadBoost || 1;
+    let dx = (Math.random() - 0.5) * 44 * boost;
+    let dy = (Math.random() - 0.5) * 32 * boost;
+    let rot = (Math.random() - 0.5) * 42 * boost;
+    if (prev) {
+      const pDx = parseFloat(prev.dx) || 0;
+      const pDy = parseFloat(prev.dy) || 0;
+      const pRot = parseFloat(prev.rot) || 0;
+      if (Math.abs(dx - pDx) < 16) {
+        dx = pDx + (dx >= pDx ? 19 : -19);
+      }
+      if (Math.abs(dy - pDy) < 12) {
+        dy = pDy + (dy >= pDy ? 15 : -15);
+      }
+      if (Math.abs(rot - pRot) < 12) {
+        rot = pRot + (rot >= pRot ? 16 : -16);
+      }
+    }
+    dx = Math.max(-28, Math.min(28, dx));
+    dy = Math.max(-20, Math.min(20, dy));
+    rot = Math.max(-28, Math.min(28, rot));
+    return {
+      dx: dx.toFixed(1),
+      dy: dy.toFixed(1),
+      rot: rot.toFixed(1)
+    };
   }
 
   function topDiscard() {
@@ -1292,6 +1405,24 @@
   function loseForMissingDeclaration(playerIdx) {
     const winnerIdx = nextIndex(playerIdx, 1);
     finishRound(winnerIdx, state.names[playerIdx] + 'は「りっちょき！」を宣言せずに上がったため負け！');
+  }
+
+  function beginZeroHandWin(playerIdx) {
+    const reason = state.names[playerIdx] + 'が手札を出し切って上がり！';
+    if (playerIdx === 0) {
+      finishRound(playerIdx, reason);
+      return;
+    }
+    clearTimeout(state.aiTimer);
+    clearTimeout(state.zeroWinTimer);
+    state.phase = 'ZERO_WIN_WAIT';
+    document.getElementById('statusMsg').textContent =
+      state.names[playerIdx] + 'が素上がりしました！手札合計が一致していれば2秒以内に「ソレソレ！！」できます';
+    render();
+    state.zeroWinTimer = setTimeout(function() {
+      if (state.phase !== 'ZERO_WIN_WAIT') return;
+      finishRound(playerIdx, reason);
+    }, 2000);
   }
 
   function animatePlayCardToDiscard(playerIdx, sourceEl, card, onComplete) {
@@ -1388,7 +1519,11 @@
 
     animatePlayCardToDiscard(playerIdx, liveSourceEl, card, function() {
       if (state.phase !== 'PLAYING') return;
+      const prevCard = state.discard.length > 0 ? state.discard[state.discard.length - 1] : null;
+      const isSameRank = prevCard && prevCard.rank === card.rank;
       state.hands[playerIdx].splice(cardIdx, 1);
+      const prevTop = prevCard ? prevCard._messy : null;
+      card._messy = makeWideMessyOffset(prevTop, 1);
       state.discard.push(card);
       state.lastDiscarder = playerIdx;
       state.openingEight = false;
@@ -1403,7 +1538,9 @@
 
       const rName = RANK_NAMES[card.rank];
       const sName = SUIT_INFO[card.suit].name;
-      showCallout(rName, state.names[playerIdx] + ': ' + sName + 'の' + rankLabel(card.rank));
+      const rideSuffix = isSameRank ? (Math.random() < 0.5 ? '乗り！' : '乗れんのか？？') : '';
+      const calloutTitle = isSameRank ? (rName + rideSuffix) : rName;
+      showCallout(calloutTitle, state.names[playerIdx] + ': ' + sName + 'の' + rankLabel(card.rank));
     if (state.hands[playerIdx].length === 1 && playerIdx !== 0 && state.declaredOneCard[playerIdx]) {
       setTimeout(function() {
         showCallout('りっちょき！', state.names[playerIdx] + 'が1枚になったことを宣言！');
@@ -1419,7 +1556,7 @@
       }
       const allowZeroWin = canZeroHandWin();
       if (allowZeroWin) {
-        finishRound(playerIdx, state.names[playerIdx] + 'が手札を出し切って上がり！');
+        beginZeroHandWin(playerIdx);
         return;
       } else {
         const c = drawCardSafe();
@@ -1451,10 +1588,12 @@
       } else {
         const counts = { S: 0, H: 0, D: 0, C: 0 };
         state.hands[playerIdx].forEach(function(c) { counts[c.suit]++; });
-        let bestSuit = 'S';
+        let maxCount = -1;
         SUITS.forEach(function(s) {
-          if (counts[s] > counts[bestSuit]) bestSuit = s;
+          if (counts[s] > maxCount) maxCount = counts[s];
         });
+        const topSuits = SUITS.filter(function(s) { return counts[s] === maxCount; });
+        const bestSuit = topSuits[Math.floor(Math.random() * topSuits.length)];
         state.declaredSuit = bestSuit;
         document.getElementById('statusMsg').textContent =
           state.names[playerIdx] + 'が「' + SUIT_INFO[bestSuit].name + '」を指定！';
@@ -1636,7 +1775,10 @@
       toRemove.forEach(function(idx) {
         state.hands[playerIdx].splice(idx, 1);
       });
-      orderedCards.forEach(function(c) {
+      orderedCards.forEach(function(c, idx) {
+        const isTopOfMulti = idx === orderedCards.length - 1;
+        const prevC = state.discard.length > 0 ? state.discard[state.discard.length - 1]._messy : null;
+        c._messy = makeWideMessyOffset(prevC, isTopOfMulti ? 1 : 1.2);
         state.discard.push(c);
       });
 
@@ -1650,10 +1792,11 @@
       state.soreMultiplier = 1;
       state.declaredSuit = null;
 
-      const rankCallout = RANK_NAMES[lastCard.rank] + '乗り！';
+      const rideSuffix = Math.random() < 0.5 ? '乗り！' : '乗れんのか？？';
+      const rankCallout = RANK_NAMES[lastCard.rank] + rideSuffix;
       const subCallout = lastCard.rank === 2
-        ? state.names[playerIdx] + ': ' + RANK_NAMES[lastCard.rank] + '乗り ×' + countNeeded + '（場の数: ' + state.fieldNumber + ' / 2枚ドロー）'
-        : state.names[playerIdx] + ': ' + RANK_NAMES[lastCard.rank] + '乗り ×' + countNeeded + '（場の数: ' + state.fieldNumber + '）';
+        ? state.names[playerIdx] + ': ' + RANK_NAMES[lastCard.rank] + rideSuffix + ' ×' + countNeeded + '（場の数: ' + state.fieldNumber + ' / 2枚ドロー）'
+        : state.names[playerIdx] + ': ' + RANK_NAMES[lastCard.rank] + rideSuffix + ' ×' + countNeeded + '（場の数: ' + state.fieldNumber + '）';
       showCallout(rankCallout, subCallout);
 
       if (state.hands[playerIdx].length === 1 && playerIdx !== 0 && !state.declaredOneCard[playerIdx]) {
@@ -1671,7 +1814,7 @@
           return;
         }
         if (canZeroHandWin()) {
-          finishRound(playerIdx, state.names[playerIdx] + 'が手札を出し切って上がり！');
+          beginZeroHandWin(playerIdx);
           return;
         } else {
           const c = drawCardSafe();
@@ -1719,16 +1862,20 @@
   }
 
   function handleSoreSore() {
-    if (state.phase !== 'PLAYING') return;
+    if (state.phase !== 'PLAYING' && state.phase !== 'ZERO_WIN_WAIT') return;
     if (canSoreSore(0)) {
+      clearTimeout(state.zeroWinTimer);
       showCallout('ソレソレ！！', '手札合計が場札と一致！');
       beginSoreSoreCall(0, 'あなたが「ソレソレ！！」で上がり！（合計: ' + handSum(state.hands[0]) + '）');
     } else {
       if (document.getElementById('safeSoreSelect').value === 'on') {
         document.getElementById('statusMsg').textContent = '手札合計と場札の数字が一致していません（誤ソレソレ！！防止中）';
       } else {
+        const myStoneEl = document.getElementById('pStones0') || document.getElementById('pBox0');
+        const potEl = document.getElementById('potStones') || document.querySelector('.pot-display');
         payStones(0, 1);
         state.pot += 1;
+        animateStoneMove(myStoneEl, potEl, 1, false, 0);
         const c = drawCardSafe();
         if (c) {
           state.hands[0].push(c);
@@ -1809,6 +1956,7 @@
     clearTimeout(state.aiTimer);
     clearTimeout(state.playTimer);
     clearTimeout(state.revealTimer);
+    clearTimeout(state.zeroWinTimer);
     state.playAnimating = false;
     if (revealHandFirst) {
       state.phase = 'REVEAL';
@@ -1828,6 +1976,11 @@
     state.phase = 'ROUND_OVER';
     state.dealer = winnerIdx;
     const collected = state.pot;
+    const potSourceEl = document.getElementById('potStones') || document.querySelector('.pot-display');
+    const winnerTargetEl = document.getElementById('pStones' + winnerIdx) || document.getElementById('pBox' + winnerIdx);
+    if (collected > 0) {
+      animateStoneMove(potSourceEl, winnerTargetEl, collected, false, 60);
+    }
     state.scores[winnerIdx] += collected;
     state.pot = 0;
 
@@ -1836,8 +1989,10 @@
       const targetIdx = state.lastDiscarder;
       if (targetIdx !== null && targetIdx !== winnerIdx) {
         const give = 1;
+        const fromTargetEl = document.getElementById('pStones' + targetIdx) || document.getElementById('pBox' + targetIdx);
         payStones(targetIdx, give);
         state.scores[winnerIdx] += give;
+        animateStoneMove(fromTargetEl, winnerTargetEl, give, false, 90);
         bonusNote = ' さらに場札を出した' + state.names[targetIdx] + 'から追加で' + give + '個獲得！';
       } else {
         bonusNote = ' （最初の場札での上がりのため追加支払いなし）';
@@ -1845,9 +2000,16 @@
     } else if (bonusType && bonusType.type === 'COUNTER') {
       const loserIdx = bonusType.loserIdx;
       const give = 2;
+      const fromLoserEl = document.getElementById('pStones' + loserIdx) || document.getElementById('pBox' + loserIdx);
       payStones(loserIdx, give);
       state.scores[winnerIdx] += give;
+      animateStoneMove(fromLoserEl, winnerTargetEl, give, false, 90);
       bonusNote = ' さらに' + state.names[loserIdx] + 'から追加で' + give + '個獲得！';
+    }
+
+    const repaidCount = repayDebtsIfPossible(winnerIdx);
+    if (repaidCount > 0) {
+      bonusNote += '（白石' + (repaidCount * 10) + '個＋黒石' + repaidCount + '個で借金返済！）';
     }
 
     // 場に出した碁石（開始時の1個＋誤ソレソレ等の追加）を含む今回収支
@@ -1877,11 +2039,15 @@
     openModal('resultModal');
   }
 
+  function canCounterPlay(playerIdx) {
+    return !state.eliminated[playerIdx] && canSoreSore(playerIdx);
+  }
+
   function beginSoreSoreCall(winnerIdx, reason) {
     clearTimeout(state.aiTimer);
     const candidates = [];
     for (let i = 0; i < 4; i++) {
-      if (i !== winnerIdx && canSoreSore(i)) candidates.push(i);
+      if (i !== winnerIdx && canCounterPlay(i)) candidates.push(i);
     }
     if (candidates.indexOf(0) !== -1) {
       state.phase = 'COUNTER';
@@ -1908,7 +2074,7 @@
   }
 
   function acceptCounterCall() {
-    if (state.phase !== 'COUNTER' || !state.counterAvailable) return;
+    if (state.phase !== 'COUNTER' || !state.counterAvailable || state.eliminated[0]) return;
     clearTimeout(state.counterTimer);
     const target = state.counterTarget;
     state.counterAvailable = false;
@@ -1947,21 +2113,92 @@
     return div;
   }
 
+  function getStoneAnchorRect(el) {
+    if (!el) {
+      return { left: window.innerWidth / 2, top: window.innerHeight / 2, width: 12, height: 12 };
+    }
+    const stoneTarget = el.querySelector('.go-stone, .black-stone, .stone-chunk');
+    const target = stoneTarget || el;
+    const rect = target.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) {
+      return el.getBoundingClientRect();
+    }
+    return rect;
+  }
+
+  function animateStoneMove(fromEl, toEl, count, isBlack, delayStepMs) {
+    const n = Math.max(1, count || 1);
+    const step = delayStepMs !== undefined ? delayStepMs : 75;
+    const fromRect = getStoneAnchorRect(fromEl);
+    const toRect = getStoneAnchorRect(toEl);
+
+    const startX = fromRect.left + fromRect.width / 2 - 7;
+    const startY = fromRect.top + fromRect.height / 2 - 7;
+    const endX = toRect.left + toRect.width / 2 - 7;
+    const endY = toRect.top + toRect.height / 2 - 7;
+
+    for (let i = 0; i < n; i++) {
+      const flying = document.createElement('div');
+      flying.className = 'stone-flying ' + (isBlack ? 'black' : 'white');
+      const jitterX = (i - (n - 1) / 2) * 8;
+      const jitterY = ((i % 2 === 0 ? -1 : 1) * Math.min(8, i * 2));
+      flying.style.left = startX + 'px';
+      flying.style.top = startY + 'px';
+      document.body.appendChild(flying);
+
+      const dx = (endX + jitterX) - startX;
+      const dy = (endY + jitterY) - startY;
+      const anim = flying.animate([
+        { transform: 'translate(0px, 0px) scale(0.95)', opacity: 1 },
+        { transform: 'translate(' + (dx * 0.5) + 'px, ' + (dy * 0.5 - 20) + 'px) scale(1.35)', opacity: 1, offset: 0.55 },
+        { transform: 'translate(' + dx + 'px, ' + dy + 'px) scale(1)', opacity: 0.95 }
+      ], {
+        duration: 420,
+        delay: i * step,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        fill: 'forwards'
+      });
+      anim.onfinish = function() {
+        flying.remove();
+      };
+    }
+  }
+
+  function renderStoneGroups(container, whiteCount, blackCount) {
+    if (!container) return;
+    container.innerHTML = '';
+    const stones = [];
+    for (let d = 0; d < (blackCount || 0); d++) {
+      const bStone = document.createElement('span');
+      bStone.className = 'black-stone';
+      bStone.title = '借金の目印（黒い碁石1個＝白10個借用）';
+      stones.push(bStone);
+    }
+    for (let n = 0; n < (whiteCount || 0); n++) {
+      const stone = document.createElement('span');
+      stone.className = 'go-stone';
+      stone.title = container.id === 'potStones' ? '場の白い碁石' : '白い碁石';
+      stones.push(stone);
+    }
+    for (let idx = 0; idx < stones.length; idx += 5) {
+      const row = document.createElement('div');
+      row.className = 'stone-chunk';
+      stones.slice(idx, idx + 5).forEach(function(el) {
+        row.appendChild(el);
+      });
+      container.appendChild(row);
+    }
+  }
+
   function render() {
     const potCount = document.getElementById('potCount');
     const potStones = document.getElementById('potStones');
     if (potCount) potCount.textContent = state.pot;
     if (potStones) {
-      potStones.innerHTML = '';
-      for (let n = 0; n < state.pot; n++) {
-        const stone = document.createElement('span');
-        stone.className = 'go-stone';
-        stone.title = '場の白い碁石';
-        potStones.appendChild(stone);
-      }
+      renderStoneGroups(potStones, state.pot, 0);
     }
     const counterBtn = document.getElementById('counterBtn');
-    if (counterBtn) counterBtn.classList.toggle('show', state.phase === 'COUNTER' && state.counterAvailable);
+    if (counterBtn) counterBtn.classList.toggle('show', state.phase === 'COUNTER' && state.counterAvailable && !state.eliminated[0]);
     document.getElementById('dirBadge').textContent =
       state.direction === 1 ? '進行: 反時計回り ↺' : '進行: 時計回り ↻';
     SUITS.forEach(function(s) {
@@ -2014,7 +2251,20 @@
     const discardSlot = document.getElementById('discardSlot');
     discardSlot.innerHTML = '';
     if (top) {
-      discardSlot.appendChild(renderCardElement(top, false, null));
+      const visibleStack = state.discard.slice(-8);
+      visibleStack.forEach(function(c, sIdx) {
+        if (!c._messy) {
+          const prevC = sIdx > 0 ? visibleStack[sIdx - 1]._messy : null;
+          c._messy = makeWideMessyOffset(prevC, 1);
+        }
+        const cardEl = renderCardElement(c, false, null);
+        cardEl.classList.add('discard-stacked-card');
+        cardEl.style.setProperty('--dx', c._messy.dx + 'px');
+        cardEl.style.setProperty('--dy', c._messy.dy + 'px');
+        cardEl.style.setProperty('--rot', c._messy.rot + 'deg');
+        cardEl.style.zIndex = String(sIdx + 1);
+        discardSlot.appendChild(cardEl);
+      });
       const fNum = getFieldNumber();
       document.getElementById('topVal').textContent =
         (fNum != null && fNum !== top.rank) ? (fNum + ' (カード:' + top.rank + ')') : String(fNum != null ? fNum : top.rank);
@@ -2024,6 +2274,7 @@
     }
 
     for (let i = 0; i < 4; i++) {
+      repayDebtsIfPossible(i);
       const box = document.getElementById('pBox' + i);
       if (state.phase === 'PLAYING' && state.turn === i) {
         box.classList.add('active');
@@ -2033,19 +2284,7 @@
       document.getElementById('oya' + i).style.display = state.dealer === i ? 'inline-block' : 'none';
       const stoneHolder = document.getElementById('pStones' + i);
       if (stoneHolder) {
-        stoneHolder.innerHTML = '';
-        for (let d = 0; d < state.debts[i]; d++) {
-          const bStone = document.createElement('span');
-          bStone.className = 'black-stone';
-          bStone.title = '借金の目印（黒い碁石1個＝白10個借用）';
-          stoneHolder.appendChild(bStone);
-        }
-        for (let n = 0; n < state.scores[i]; n++) {
-          const stone = document.createElement('span');
-          stone.className = 'go-stone';
-          stone.title = '白い碁石';
-          stoneHolder.appendChild(stone);
-        }
+        renderStoneGroups(stoneHolder, state.scores[i], state.debts[i]);
       }
 
       if (i > 0) {
