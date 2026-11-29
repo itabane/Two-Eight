@@ -1114,8 +1114,7 @@
           if (firstCard.rank === 12) {
             state.direction = -1;
           }
-          // 最初の場札が2なら、最初の手番に+2枚のドローを課す。
-          // 対応できるのは2のカードのみで、出さない場合は2枚引く。
+          // 最初の場札が2なら、最初の手番に2枚ドローを課す（累積せず固定2枚）。
           state.drawPenalty = firstCard.rank === 2 ? 2 : 0;
           state.turn = state.dealer;
           state.phase = 'PLAYING';
@@ -1153,9 +1152,6 @@
     const top = topDiscard();
     if (!top) return false;
     if (state.openingEight) return true;
-    if (state.drawPenalty > 0) {
-      return card.rank === 2;
-    }
     if (card.rank === 8) return true;
     const activeSuit = state.declaredSuit || top.suit;
     return card.suit === activeSuit || card.rank === top.rank;
@@ -1369,8 +1365,8 @@
       step = 2;
       document.getElementById('statusMsg').textContent = rName + '！次のプレイヤーをスキップ！';
     } else if (card.rank === 2) {
-      state.drawPenalty += 2;
-      document.getElementById('statusMsg').textContent = rName + '！累積ドローが +' + state.drawPenalty + '枚 に！';
+      state.drawPenalty = 2;
+      document.getElementById('statusMsg').textContent = rName + '！次のプレイヤーに2枚ドロー（固定2枚）！';
     } else if (card.rank === 12) {
       state.direction *= -1;
       document.getElementById('statusMsg').textContent = rName + '！進行順序が逆回りになりました！';
@@ -1464,7 +1460,7 @@
       // 手札が2枚以上になったらりっちょき宣言をリセット
       if (state.hands[playerIdx].length > 1) state.declaredOneCard[playerIdx] = false;
       document.getElementById('statusMsg').textContent =
-        state.names[playerIdx] + 'が累積ペナルティで' + n + '枚引きました';
+        state.names[playerIdx] + 'が2のカード効果で' + n + '枚引きました';
       state.turn = nextIndex(playerIdx, 1);
       render();
       if (state.turn !== 0) scheduleAiTurn();
@@ -1490,7 +1486,6 @@
     if (state.phase !== 'PLAYING' || state.turn !== playerIdx || state.playAnimating) return false;
     const top = topDiscard();
     if (!top) return false;
-    if (!state.openingEight && top.rank !== 2 && state.drawPenalty > 0) return false;
 
     const matching = [];
     state.hands[playerIdx].forEach(function(c, idx) {
@@ -1525,7 +1520,7 @@
       state.openingEight = false;
 
       if (lastCard.rank === 2) {
-        state.drawPenalty += countNeeded * 2;
+        state.drawPenalty = 2;
       }
       state.fieldNumber = lastCard.rank * countNeeded;
       state.soreMultiplier = 1;
@@ -1533,7 +1528,7 @@
 
       const rankCallout = RANK_NAMES[lastCard.rank] + '乗り！';
       const subCallout = lastCard.rank === 2
-        ? state.names[playerIdx] + ': ' + RANK_NAMES[lastCard.rank] + '乗り ×' + countNeeded + '（場の数: ' + state.fieldNumber + ' / 累積ドロー +' + state.drawPenalty + '枚）'
+        ? state.names[playerIdx] + ': ' + RANK_NAMES[lastCard.rank] + '乗り ×' + countNeeded + '（場の数: ' + state.fieldNumber + ' / 2枚ドロー）'
         : state.names[playerIdx] + ': ' + RANK_NAMES[lastCard.rank] + '乗り ×' + countNeeded + '（場の数: ' + state.fieldNumber + '）';
       showCallout(rankCallout, subCallout);
 
@@ -1571,7 +1566,7 @@
 
       if (lastCard.rank === 2) {
         document.getElementById('statusMsg').textContent =
-          state.names[playerIdx] + 'が「' + RANK_NAMES[2] + '乗り」を' + countNeeded + '枚出し（場の数: ' + state.fieldNumber + '）！累積ドローが +' + state.drawPenalty + '枚 に！';
+          state.names[playerIdx] + 'が「' + RANK_NAMES[2] + '乗り」を' + countNeeded + '枚出し（場の数: ' + state.fieldNumber + '）！次の人に2枚ドロー！';
       } else {
         document.getElementById('statusMsg').textContent =
           state.names[playerIdx] + 'が「' + RANK_NAMES[lastCard.rank] + '乗り」を' + countNeeded + '枚出し、場の数が ' + state.fieldNumber + ' になりました';
@@ -1649,7 +1644,7 @@
 
       const top = topDiscard();
       const multiOptions = [];
-      if (top && (state.openingEight || top.rank === 2 || state.drawPenalty === 0)) {
+      if (top) {
         const sameRankCount = state.hands[p].filter(function(c) { return c.rank === top.rank; }).length;
         [4, 3, 2].forEach(function(n) {
           if (sameRankCount >= n && (state.hands[p].length - n > 0 || canZeroHandWin())) {
@@ -1868,7 +1863,7 @@
     const stackBadge = document.getElementById('drawStackBadge');
     if (state.drawPenalty > 0) {
       stackBadge.style.display = 'inline-block';
-      stackBadge.textContent = '累積ドロー: +' + state.drawPenalty + '枚';
+      stackBadge.textContent = '2枚ドロー対象';
     } else {
       stackBadge.style.display = 'none';
     }
@@ -1999,7 +1994,7 @@
     const suagariBtn = document.getElementById('suagariBtn');
     const kanBtn = document.getElementById('kanBtn');
     const yonmaiBtn = document.getElementById('yonmaiBtn');
-    if (state.phase === 'PLAYING' && state.turn === 0 && top && state.drawPenalty === 0) {
+    if (state.phase === 'PLAYING' && state.turn === 0 && top) {
       const sameCount = state.hands[0].filter(function(c) { return c.rank === top.rank; }).length;
       suagariBtn.style.display = sameCount >= 2 ? 'inline-block' : 'none';
       kanBtn.style.display = sameCount >= 3 ? 'inline-block' : 'none';
