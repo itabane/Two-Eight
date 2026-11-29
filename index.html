@@ -1214,6 +1214,10 @@
   function canPlayCard(card) {
     const top = topDiscard();
     if (!top) return false;
+    if (state.drawPenalty > 0 && top.rank !== 2) return false;
+    if (state.drawPenalty > 0) {
+      return card.rank === 2;
+    }
     if (state.openingEight) return true;
     if (card.rank === 8) return true;
     const activeSuit = state.declaredSuit || top.suit;
@@ -1997,9 +2001,13 @@
       deckBtn.classList.add('disabled');
       deckBtn.setAttribute('aria-label', '山札からカードを引けません');
     }
-    if (state.phase === 'PLAYING' && state.turn === 0 && state.drawPenalty === 0 &&
+    if (state.phase === 'PLAYING' && state.turn === 0 &&
         !state.hands[0].some(function(c) { return canPlayCard(c); }) && state.deck.length > 0) {
-      document.getElementById('statusMsg').textContent = '出せるカードがありません。山札を1枚引いてターンを終了してください';
+      if (state.drawPenalty > 0) {
+        document.getElementById('statusMsg').textContent = '2を出せないため、山札から' + state.drawPenalty + '枚引いてください';
+      } else {
+        document.getElementById('statusMsg').textContent = '出せるカードがありません。山札を1枚引いてターンを終了してください';
+      }
     }
 
     const top = topDiscard();
