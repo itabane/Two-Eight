@@ -786,7 +786,7 @@
     </label>
     <div class="setting-row" style="justify-content:space-between; color:#94a3b8; font-size:0.85rem;">
       <span>バージョン情報</span>
-      <span id="appVersionText" style="font-family:monospace; color:#cbd5e1;">2026-12-03 2247 JST / P2P</span>
+      <span id="appVersionText" style="font-family:monospace; color:#cbd5e1;">2026-12-03 2253 JST / P2P</span>
     </div>
     <div style="text-align:right; margin-top:14px;">
       <button type="button" class="btn-primary" id="closeSettingsBtn" style="padding:6px 18px; font-size:0.9rem;">閉じる</button>
@@ -2379,9 +2379,15 @@
 
   function scheduleAiTurn() {
     clearTimeout(state.aiTimer);
+
+    // オンラインでは、接続中のゲスト席をCPUとして動かさない。
+    // タイマー設定時だけでなく実行直前にも確認し、接続直後の誤作動も防ぐ。
+    if (isOnlineHost() && online.seatTypes[state.turn] === 'human') return;
+
     state.aiTimer = setTimeout(function() {
       if (state.phase !== 'PLAYING' || state.turn === 0) return;
       const p = state.turn;
+      if (isOnlineHost() && online.seatTypes[p] === 'human') return;
 
       // CPUのりっちょき！宣言
       if (state.hands[p].length === 1 && !state.declaredOneCard[p]) {
