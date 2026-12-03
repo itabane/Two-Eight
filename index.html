@@ -786,7 +786,7 @@
     </label>
     <div class="setting-row" style="justify-content:space-between; color:#94a3b8; font-size:0.85rem;">
       <span>バージョン情報</span>
-      <span id="appVersionText" style="font-family:monospace; color:#cbd5e1;">2026-12-03 2253 JST / P2P</span>
+      <span id="appVersionText" style="font-family:monospace; color:#cbd5e1;">2026-12-03 2301 JST / P2P</span>
     </div>
     <div style="text-align:right; margin-top:14px;">
       <button type="button" class="btn-primary" id="closeSettingsBtn" style="padding:6px 18px; font-size:0.9rem;">閉じる</button>
@@ -1179,6 +1179,9 @@
       for (let i = 0; i < 4; i++) {
         if (state.hands[i].length > previousCounts[i]) animateDealCard(i);
       }
+    } else if (snap.phase === 'PLAYING' && previousPhase === 'DEALING' && discardChanged) {
+      // 配牌後に山札からめくられる最初の場札は、プレイヤーの手札を経由させない。
+      animateDeckToDiscard(newTop);
     } else if (snap.phase === 'PLAYING' && snap.deckCount < previousDeckCount) {
       let animated = false;
       for (let i = 0; i < 4; i++) {
@@ -1901,6 +1904,44 @@
     }, 2000);
   }
 
+  function animateDeckToDiscard(card) {
+    const deckEl = document.getElementById('deckBtn');
+    const discardEl = document.getElementById('discardSlot');
+    if (!deckEl || !discardEl || !card) return;
+
+    const fromRect = deckEl.getBoundingClientRect();
+    const toRect = discardEl.getBoundingClientRect();
+    const w = Math.max(34, Math.min(54, fromRect.width || 48));
+    const h = Math.max(50, Math.min(78, fromRect.height || 68));
+    const startX = fromRect.left + fromRect.width / 2 - w / 2;
+    const startY = fromRect.top + fromRect.height / 2 - h / 2;
+    const endX = toRect.left + toRect.width / 2 - w / 2;
+    const endY = toRect.top + toRect.height / 2 - h / 2;
+
+    const flying = renderCardElement(card, false, null);
+    flying.classList.add('play-flying');
+    flying.style.position = 'fixed';
+    flying.style.left = startX + 'px';
+    flying.style.top = startY + 'px';
+    flying.style.width = w + 'px';
+    flying.style.height = h + 'px';
+    flying.style.margin = '0';
+    flying.style.zIndex = '99999';
+    flying.style.opacity = '1';
+    flying.style.visibility = 'visible';
+    flying.style.pointerEvents = 'none';
+    document.body.appendChild(flying);
+
+    const dx = endX - startX;
+    const dy = endY - startY;
+    const animation = flying.animate([
+      { transform: 'translate(0px, 0px) scale(1)', opacity: 1 },
+      { transform: 'translate(' + (dx * 0.55) + 'px, ' + (dy * 0.55 - 12) + 'px) scale(1.04)', opacity: 1, offset: 0.65 },
+      { transform: 'translate(' + dx + 'px, ' + dy + 'px) scale(0.9)', opacity: 0.15 }
+    ], { duration: 420, easing: 'cubic-bezier(0.18, 0.85, 0.35, 1)', fill: 'forwards' });
+    animation.onfinish = function() { flying.remove(); };
+  }
+
   function animatePlayCardToDiscard(playerIdx, sourceEl, card, onComplete) {
     state.playAnimating = true;
     clearTimeout(state.playTimer);
@@ -2056,11 +2097,17 @@
       state.direction *= -1;
       document.getElementById('statusMsg').textContent = rName + '！進行順序が逆回りになりました！';
     } else if (card.rank === 8) {
-      if (playerIdx === 0) {
+      // ホスト本人、またはオンライン接続中のゲストが8を出した場合は、
+      // そのプレイヤー自身に柄を指定させる。ゲストの選択UIはゲスト側の同期画面に表示する。
+      const isHumanOnlineSeat = isOnlineHost() && online.seatTypes[playerIdx] === 'human';
+      if (playerIdx === 0 || isHumanOnlineSeat) {
         state.phase = 'PICK_SUIT';
-        document.getElementById('suitPicker').classList.add('show');
-        document.getElementById('statusMsg').textContent = rName + '！次の人に出させる柄を選んでください';
+        const picker = document.getElementById('suitPicker');
+        if (picker) picker.classList.toggle('show', playerIdx === 0);
+        document.getElementById('statusMsg').textContent =
+          state.names[playerIdx] + '！次の人に出させる柄を選んでください';
         render();
+        if (isOnlineHost()) broadcastOnlineState();
         return;
       } else {
         const counts = { S: 0, H: 0, D: 0, C: 0 };
