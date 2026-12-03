@@ -786,7 +786,7 @@
     </label>
     <div class="setting-row" style="justify-content:space-between; color:#94a3b8; font-size:0.85rem;">
       <span>バージョン情報</span>
-      <span id="appVersionText" style="font-family:monospace; color:#cbd5e1;">v202612032044 (2026/12/03 20:44 JST / P2P)</span>
+      <span id="appVersionText" style="font-family:monospace; color:#cbd5e1;">v202612032053 (2026/12/03 20:53 JST / P2P)</span>
     </div>
     <div style="text-align:right; margin-top:14px;">
       <button type="button" class="btn-primary" id="closeSettingsBtn" style="padding:6px 18px; font-size:0.9rem;">閉じる</button>
@@ -838,6 +838,10 @@
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
         <span>自分の表示名</span>
         <input type="text" id="onlineNickInput" maxlength="10" value="あなた" style="background:#1e293b; color:#fff; border:1px solid #64748b; border-radius:6px; padding:6px 10px; font-weight:bold; width:160px;">
+      </div>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+        <span>希望ルームID（任意）</span>
+        <input type="text" id="customRoomIdInput" maxlength="24" placeholder="空欄なら自動生成（例: kushiro-28）" style="flex:1; min-width:160px; max-width:240px; background:#1e293b; color:#fff; border:1px solid #64748b; border-radius:6px; padding:6px 10px; font-family:monospace; user-select:text;">
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
         <button type="button" class="btn-primary" id="createRoomBtn" style="padding:7px 14px; font-size:0.85rem;">部屋を作る（ホスト）</button>
@@ -1217,24 +1221,32 @@
     if (online.peer) {
       try { online.peer.destroy(); } catch (e) {}
     }
-    const shortId = '28-' + Math.random().toString(36).substring(2, 6);
+    const customInputEl = document.getElementById('customRoomIdInput');
+    const rawCustomId = customInputEl ? customInputEl.value.trim() : '';
+    const sanitizedCustomId = rawCustomId.replace(/[^a-zA-Z0-9_-]/g, '');
+    if (rawCustomId && !sanitizedCustomId) {
+      document.getElementById('hostConnStatus').textContent = 'ルームIDは半角英数字・ハイフン・アンダースコアで入力してください';
+      return;
+    }
+    const desiredId = sanitizedCustomId || ('28-' + Math.random().toString(36).substring(2, 6));
     const nick = (document.getElementById('onlineNickInput').value || 'あなた').trim() || 'あなた';
     online.enabled = true;
     online.role = 'host';
     online.mySeat = 0;
-    online.roomId = shortId;
+    online.roomId = desiredId;
     online.seatTypes = ['human', 'cpu', 'cpu', 'cpu'];
     online.seatNames = [nick, 'トランプマン', '店長', 'スゲさん'];
     online.guestConns = [null, null, null, null];
     state.names = online.seatNames.slice();
 
-    const peer = new Peer(shortId);
+    const peer = new Peer(desiredId);
     online.peer = peer;
-    document.getElementById('hostConnStatus').textContent = 'ルーム作成中...';
+    document.getElementById('hostConnStatus').textContent = 'ルーム「' + desiredId + '」を作成中...';
     updateOnlineBadgeAndModal();
 
     peer.on('open', function(id) {
       online.roomId = id;
+      if (customInputEl) customInputEl.value = id;
       document.getElementById('hostConnStatus').textContent = '待機中（最大3人まで参加可能。空席はCPUが担当）';
       updateOnlineBadgeAndModal();
       prepareRound();
@@ -1284,7 +1296,11 @@
     });
 
     peer.on('error', function(err) {
-      document.getElementById('hostConnStatus').textContent = '通信エラー: ' + (err && err.type ? err.type : err);
+      if (err && err.type === 'unavailable-id') {
+        document.getElementById('hostConnStatus').textContent = 'そのルームIDは既に使用中です。別のIDを指定してください';
+      } else {
+        document.getElementById('hostConnStatus').textContent = '通信エラー: ' + (err && err.type ? err.type : err);
+      }
     });
   }
 
@@ -1322,6 +1338,7 @@
           online.mySeat = msg.seat;
           document.getElementById('guestConnStatus').textContent = '参加完了！あなたは席' + (msg.seat + 1) + 'です';
           updateOnlineBadgeAndModal();
+          closeModal('onlineModal');
         } else if (msg.type === 'ROOM_FULL') {
           document.getElementById('guestConnStatus').textContent = '満席のため参加できませんでした';
         } else if (msg.type === 'STATE_SYNC') {
@@ -1611,6 +1628,9 @@
 
   function startDeal() {
     if (state.phase !== 'READY') return;
+    if (online.enabled) {
+      closeModal('onlineModal');
+    }
     state.phase = 'DEALING';
     // ラウンド開始時点のスコアを記録（場に出した碁石を含む収支計算用）
     state.startScores = state.scores.slice();
