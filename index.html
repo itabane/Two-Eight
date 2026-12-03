@@ -786,7 +786,7 @@
     </label>
     <div class="setting-row" style="justify-content:space-between; color:#94a3b8; font-size:0.85rem;">
       <span>バージョン情報</span>
-      <span id="appVersionText" style="font-family:monospace; color:#cbd5e1;">v202612032040 (2026/12/03 20:40 JST / P2P)</span>
+      <span id="appVersionText" style="font-family:monospace; color:#cbd5e1;">v202612032044 (2026/12/03 20:44 JST / P2P)</span>
     </div>
     <div style="text-align:right; margin-top:14px;">
       <button type="button" class="btn-primary" id="closeSettingsBtn" style="padding:6px 18px; font-size:0.9rem;">閉じる</button>
@@ -1354,30 +1354,6 @@
     state.names = online.seatNames.slice();
     document.getElementById('hostConnStatus').textContent = '';
     document.getElementById('guestConnStatus').textContent = '';
-    updateOnlineBadgeAndModal();
-    document.getElementById('onlineBtn').addEventListener('click', function() {
-      updateOnlineBadgeAndModal();
-      openModal('onlineModal');
-    });
-    document.getElementById('closeOnlineBtn').addEventListener('click', function() {
-      closeModal('onlineModal');
-    });
-    document.getElementById('createRoomBtn').addEventListener('click', setupHostRoom);
-    document.getElementById('joinRoomBtn').addEventListener('click', joinHostRoom);
-    document.getElementById('leaveRoomBtn').addEventListener('click', leaveOnlineRoom);
-    document.getElementById('copyRoomIdBtn').addEventListener('click', function() {
-      if (online.roomId && navigator.clipboard) {
-        navigator.clipboard.writeText(online.roomId).catch(function() {});
-      }
-    });
-    document.getElementById('hostStartOnlineRoundBtn').addEventListener('click', function() {
-      closeModal('onlineModal');
-      if (state.phase === 'READY') {
-        startDeal();
-      } else {
-        prepareRound();
-      }
-    });
     updateOnlineBadgeAndModal();
     prepareRound();
   }
@@ -2973,6 +2949,31 @@
       });
     });
 
+    document.getElementById('onlineBtn').addEventListener('click', function() {
+      updateOnlineBadgeAndModal();
+      openModal('onlineModal');
+    });
+    document.getElementById('closeOnlineBtn').addEventListener('click', function() {
+      closeModal('onlineModal');
+    });
+    document.getElementById('createRoomBtn').addEventListener('click', setupHostRoom);
+    document.getElementById('joinRoomBtn').addEventListener('click', joinHostRoom);
+    document.getElementById('leaveRoomBtn').addEventListener('click', leaveOnlineRoom);
+    document.getElementById('copyRoomIdBtn').addEventListener('click', function() {
+      if (online.roomId && navigator.clipboard) {
+        navigator.clipboard.writeText(online.roomId).catch(function() {});
+      }
+    });
+    document.getElementById('hostStartOnlineRoundBtn').addEventListener('click', function() {
+      closeModal('onlineModal');
+      if (state.phase === 'READY') {
+        startDeal();
+      } else {
+        prepareRound();
+      }
+    });
+
+    updateOnlineBadgeAndModal();
     prepareRound();
   }
 
