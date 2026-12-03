@@ -786,7 +786,7 @@
     </label>
     <div class="setting-row" style="justify-content:space-between; color:#94a3b8; font-size:0.85rem;">
       <span>バージョン情報</span>
-      <span id="appVersionText" style="font-family:monospace; color:#cbd5e1;">v202612032053 (2026/12/03 20:53 JST / P2P)</span>
+      <span id="appVersionText" style="font-family:monospace; color:#cbd5e1;">v202612031230 (2026/12/03 12:30 JST / P2P / suit-pick-fix)</span>
     </div>
     <div style="text-align:right; margin-top:14px;">
       <button type="button" class="btn-primary" id="closeSettingsBtn" style="padding:6px 18px; font-size:0.9rem;">閉じる</button>
@@ -2024,11 +2024,15 @@
       state.direction *= -1;
       document.getElementById('statusMsg').textContent = rName + '！進行順序が逆回りになりました！';
     } else if (card.rank === 8) {
-      if (playerIdx === 0) {
+      // 人間プレイヤー（オンラインのゲスト席を含む）は必ず自分で柄を指定する。
+      // CPU席だけが手札の最多柄を自動選択する。
+      if (!isCpuControlledSeat(playerIdx)) {
         state.phase = 'PICK_SUIT';
         document.getElementById('suitPicker').classList.add('show');
-        document.getElementById('statusMsg').textContent = rName + '！次の人に出させる柄を選んでください';
+        document.getElementById('statusMsg').textContent =
+          state.names[playerIdx] + '！次の人に出させる柄を選んでください';
         render();
+        broadcastOnlineState();
         return;
       } else {
         const counts = { S: 0, H: 0, D: 0, C: 0 };
