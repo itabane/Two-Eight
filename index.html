@@ -786,7 +786,7 @@
     </label>
     <div class="setting-row" style="justify-content:space-between; color:#94a3b8; font-size:0.85rem;">
       <span>バージョン情報</span>
-      <span id="appVersionText" style="font-family:monospace; color:#cbd5e1;">2026-12-03 2206</span>
+      <span id="appVersionText" style="font-family:monospace; color:#cbd5e1;">2026-12-03 2216</span>
     </div>
     <div style="text-align:right; margin-top:14px;">
       <button type="button" class="btn-primary" id="closeSettingsBtn" style="padding:6px 18px; font-size:0.9rem;">閉じる</button>
@@ -1203,10 +1203,15 @@
     // ホスト側で発生した演出をゲスト画面でも再生する。
     // 初回同期は演出対象にせず、状態差分があるときだけ実行する。
     if (previousRemote) {
-      if (state.phase === 'PLAYING' && state.discard.length > previousDiscardCount) {
+      // 場札が増えた場合は、PICK_SUIT / ROUND_OVER などへの遷移中でも
+      // ゲスト側でカード移動アニメーションを必ず再生する。
+      if (state.discard.length > previousDiscardCount) {
         const playedCard = state.discard[state.discard.length - 1];
         const actor = state.lastDiscarder == null ? 1 : state.lastDiscarder;
-        animatePlayCardToDiscard(actor, null, playedCard, function() {});
+        // render() 後にDOM配置が確定してからアニメーションを開始する。
+        setTimeout(function() {
+          animatePlayCardToDiscard(actor, null, playedCard, function() {});
+        }, 20);
       } else if (state.deck.length < previousDeckCount) {
         const countDiffs = state.hands.map(function(hand, i) {
           return hand.length - (previousHandCounts[i] || 0);
@@ -1931,7 +1936,11 @@
     clearTimeout(state.playTimer);
 
     const discardEl = document.getElementById('discardSlot');
-    const fallbackBox = document.getElementById('pBox' + playerIdx);
+    // ゲスト画面では自分の席も画面下の myHand に描画され、pBox0 は存在しない。
+    // リモート再生時の出所として myHand を使うことで、ゲスト自身のカードも飛ぶ。
+    const fallbackBox = playerIdx === 0
+      ? document.getElementById('myHand')
+      : document.getElementById('pBox' + playerIdx);
     const hasLiveSource = sourceEl && sourceEl.isConnected;
     const fromEl = hasLiveSource ? sourceEl : fallbackBox;
 
