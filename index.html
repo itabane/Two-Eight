@@ -710,7 +710,7 @@
   <div class="p-bottom" id="pBox0">
     <div class="action-bar">
       <div class="p-header">
-        <span>あなた</span>
+        <span id="pName0">あなた</span>
         <span class="oya-badge" id="oya0">親</span>
         
     <div class="stone-row" id="pStones0" aria-label="所持碁石"></div>
@@ -1107,54 +1107,64 @@
   function applyRemoteStateSnapshot(snap, guestSeat) {
     if (!snap) return;
     online.suppressBroadcast = true;
+
+    // ホスト側の座席番号を、ゲスト自身が必ず0番（画面下）になるよう回転する。
+    // これにより手札・手番・名前・親・各プレイヤー情報の表示位置が一致する。
+    const toLocal = function(hostSeat) {
+      return (Number(hostSeat || 0) - guestSeat + 4) % 4;
+    };
+    const rotate = function(values, fallback) {
+      const source = Array.isArray(values) ? values : fallback;
+      return [0, 1, 2, 3].map(function(localSeat) {
+        return source[(guestSeat + localSeat) % 4];
+      });
+    };
+
     state.phase = snap.phase;
-    state.dealer = snap.dealer;
-    state.turn = snap.turn;
+    state.dealer = toLocal(snap.dealer);
+    state.turn = toLocal(snap.turn);
     state.direction = snap.direction;
-    // Create placeholder array of length deckCount for deckCount display
-    state.deck = new Array(snap.deckCount || 0).fill(null);
-    state.discard = Array.isArray(snap.discard) ? snap.discard : [];
-    state.lastDiscarder = snap.lastDiscarder;
+    state.deck = new Array(Math.max(0, Number(snap.deckCount) || 0)).fill(null);
+    state.discard = Array.isArray(snap.discard) ? snap.discard.map(function(c) {
+      return Object.assign({}, c, { _messy: null });
+    }) : [];
+    state.lastDiscarder = snap.lastDiscarder == null ? null : toLocal(snap.lastDiscarder);
+
+    const counts = rotate(snap.handCounts, [0, 0, 0, 0]);
     state.hands = [[], [], [], []];
-    state.hands[guestSeat] = Array.isArray(snap.myHand) ? snap.myHand : [];
-    if (Array.isArray(snap.handCounts)) {
-      for (let i = 0; i < 4; i++) {
-        if (i !== guestSeat) {
-          const cnt = snap.handCounts[i] || 0;
-          state.hands[i] = new Array(cnt).fill({ suit: 'S', rank: 1 });
-        }
-      }
+    state.hands[0] = Array.isArray(snap.myHand) ? snap.myHand.map(function(c) {
+      return Object.assign({}, c);
+    }) : [];
+    for (let i = 1; i < 4; i++) {
+      state.hands[i] = new Array(Math.max(0, Number(counts[i]) || 0))
+        .fill(null).map(function() { return { suit: 'S', rank: 1 }; });
     }
-    state.scores = snap.scores || [10, 10, 10, 10];
-    state.startScores = snap.startScores || [10, 10, 10, 10];
-    state.debts = snap.debts || [0, 0, 0, 0];
-    state.pot = snap.pot || 0;
+
+    state.scores = rotate(snap.scores, [10, 10, 10, 10]);
+    state.startScores = rotate(snap.startScores, [10, 10, 10, 10]);
+    state.debts = rotate(snap.debts, [0, 0, 0, 0]);
+    state.pot = Number(snap.pot) || 0;
     state.counterAvailable = !!snap.counterAvailable;
-    state.counterTarget = snap.counterTarget;
-    if (Array.isArray(snap.names)) state.names = snap.names;
-    if (Array.isArray(snap.seatTypes)) online.seatTypes = snap.seatTypes;
-    state.declaredSuit = snap.declaredSuit;
-    state.drawPenalty = snap.drawPenalty || 0;
-    state.soreMultiplier = snap.soreMultiplier || 1;
+    state.counterTarget = snap.counterTarget == null ? null : toLocal(snap.counterTarget);
+    if (Array.isArray(snap.names)) state.names = rotate(snap.names, ['あなた', 'トランプマン', '店長', 'スゲさん']);
+    if (Array.isArray(snap.seatTypes)) online.seatTypes = rotate(snap.seatTypes, ['human', 'cpu', 'cpu', 'cpu']);
+    online.seatNames = state.names.slice();
+    state.declaredSuit = snap.declaredSuit || null;
+    state.drawPenalty = Number(snap.drawPenalty) || 0;
+    state.soreMultiplier = Number(snap.soreMultiplier) || 1;
     state.fieldNumber = snap.fieldNumber;
     state.soreExpired = !!snap.soreExpired;
-    state.declaredOneCard = snap.declaredOneCard || [false, false, false, false];
-    state.eliminated = snap.eliminated || [false, false, false, false];
+    state.declaredOneCard = rotate(snap.declaredOneCard, [false, false, false, false]);
+    state.eliminated = rotate(snap.eliminated, [false, false, false, false]);
     state.deckEmptyZeroWin = !!snap.deckEmptyZeroWin;
     state.openingEight = !!snap.openingEight;
 
     const suitPicker = document.getElementById('suitPicker');
-    if (suitPicker) {
-      suitPicker.classList.toggle('show', state.phase === 'PICK_SUIT' && state.turn === guestSeat);
-    }
+    if (suitPicker) suitPicker.classList.toggle('show', state.phase === 'PICK_SUIT' && state.turn === 0);
     const startBtn = document.getElementById('startBtn');
-    if (startBtn) {
-      startBtn.style.display = (state.phase === 'READY' && online.role === 'host') ? 'inline-block' : 'none';
-    }
+    if (startBtn) startBtn.style.display = 'none';
     const statusEl = document.getElementById('statusMsg');
-    if (statusEl && snap.statusMsg) {
-      statusEl.textContent = snap.statusMsg;
-    }
+    if (statusEl && snap.statusMsg) statusEl.textContent = snap.statusMsg;
     render();
     updateOnlineBadgeAndModal();
     online.suppressBroadcast = false;
@@ -2661,7 +2671,7 @@
     document.getElementById('deckCount').textContent = state.deck.length;
     const deckBtn = document.getElementById('deckBtn');
     // 通常ドローは、自分のターンで山札が残っていれば手札の状況に関係なく可能
-    const activeSeat = isOnlineGuest() ? online.mySeat : 0;
+    const activeSeat = 0; // ゲスト画面では自分の席を常に0番へ正規化
     const humanCanDraw = state.phase === 'PLAYING' && state.turn === activeSeat;
     if (humanCanDraw && state.deck.length > 0) {
       deckBtn.classList.remove('disabled');
@@ -2705,7 +2715,10 @@
       document.getElementById('topVal').textContent = '-';
     }
 
+    const nameSlots = { 0: 'pName0', 1: 'pName1', 2: 'pName2', 3: 'pName3' };
     for (let i = 0; i < 4; i++) {
+      const nameEl = document.getElementById(nameSlots[i]);
+      if (nameEl) nameEl.textContent = state.names[i] || (i === 0 ? 'あなた' : 'CPU' + i);
       repayDebtsIfPossible(i);
       const box = document.getElementById('pBox' + i);
       if (state.phase === 'PLAYING' && state.turn === i) {
@@ -2814,7 +2827,7 @@
     document.getElementById('startBtn').addEventListener('click', startDeal);
     document.getElementById('deckBtn').addEventListener('click', function() {
       if (isOnlineGuest()) {
-        if (state.phase !== 'PLAYING' || state.turn !== online.mySeat || state.deck.length === 0) return;
+        if (state.phase !== 'PLAYING' || state.turn !== 0 || state.deck.length === 0) return;
         sendGuestAction({ type: 'DRAW' });
         return;
       }
