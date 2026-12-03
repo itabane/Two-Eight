@@ -786,7 +786,7 @@
     </label>
     <div class="setting-row" style="justify-content:space-between; color:#94a3b8; font-size:0.85rem;">
       <span>バージョン情報</span>
-      <span id="appVersionText" style="font-family:monospace; color:#cbd5e1;">2026-12-03 2237 JST / P2P</span>
+      <span id="appVersionText" style="font-family:monospace; color:#cbd5e1;">2026-12-03 2247 JST / P2P</span>
     </div>
     <div style="text-align:right; margin-top:14px;">
       <button type="button" class="btn-primary" id="closeSettingsBtn" style="padding:6px 18px; font-size:0.9rem;">閉じる</button>
@@ -837,7 +837,7 @@
     <div class="setting-row" style="flex-direction:column; align-items:stretch; gap:8px;">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
         <span>自分の表示名</span>
-        <input type="text" id="onlineNickInput" maxlength="10" value="あなた" style="background:#1e293b; color:#fff; border:1px solid #64748b; border-radius:6px; padding:6px 10px; font-weight:bold; width:160px;">
+        <input type="text" id="onlineNickInput" maxlength="10" value="" placeholder="表示名（任意）" style="background:#1e293b; color:#fff; border:1px solid #64748b; border-radius:6px; padding:6px 10px; font-weight:bold; width:160px;">
       </div>
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
         <span>希望ルームID（任意）</span>
@@ -1065,7 +1065,7 @@
       for (let i = 0; i < 4; i++) {
         const label = state.names[i] || online.seatNames[i] || ('席' + (i + 1));
         const kind = online.seatTypes[i] === 'human' ? '人間' : 'CPU';
-        const meMark = (online.enabled && i === online.mySeat) ? '（自分）' : '';
+        const meMark = (online.enabled && (online.role === 'guest' ? i === 0 : i === online.mySeat)) ? '（自分）' : '';
         lines.push('<div>席' + (i + 1) + ': <strong>' + label + '</strong> [' + kind + ']' + meMark + '</div>');
       }
       seatsEl.innerHTML = lines.join('');
@@ -1110,55 +1110,92 @@
   function applyRemoteStateSnapshot(snap, guestSeat) {
     if (!snap) return;
     online.suppressBroadcast = true;
+
+    // ゲスト画面では参加者本人を常に画面下（ローカル席0）へ配置する。
+    const toLocal = function(absSeat) { return (absSeat - guestSeat + 4) % 4; };
+    const reorder = function(values, fallback) {
+      const src = Array.isArray(values) ? values : fallback;
+      const out = [null, null, null, null];
+      for (let abs = 0; abs < 4; abs++) out[toLocal(abs)] = src[abs];
+      return out;
+    };
+
+    const previousCounts = state.hands.map(function(h) { return h.length; });
+    const previousDeckCount = state.deck.length;
+    const previousDiscard = state.discard.slice();
+    const previousTop = previousDiscard.length ? previousDiscard[previousDiscard.length - 1] : null;
+    const previousPhase = state.phase;
+
     state.phase = snap.phase;
-    state.dealer = snap.dealer;
-    state.turn = snap.turn;
+    state.dealer = toLocal(snap.dealer || 0);
+    state.turn = toLocal(snap.turn || 0);
     state.direction = snap.direction;
-    // Create placeholder array of length deckCount for deckCount display
     state.deck = new Array(snap.deckCount || 0).fill(null);
     state.discard = Array.isArray(snap.discard) ? snap.discard : [];
-    state.lastDiscarder = snap.lastDiscarder;
+    state.lastDiscarder = snap.lastDiscarder == null ? null : toLocal(snap.lastDiscarder);
     state.hands = [[], [], [], []];
-    state.hands[guestSeat] = Array.isArray(snap.myHand) ? snap.myHand : [];
+    state.hands[0] = Array.isArray(snap.myHand) ? snap.myHand : [];
     if (Array.isArray(snap.handCounts)) {
-      for (let i = 0; i < 4; i++) {
-        if (i !== guestSeat) {
-          const cnt = snap.handCounts[i] || 0;
-          state.hands[i] = new Array(cnt).fill({ suit: 'S', rank: 1 });
+      for (let abs = 0; abs < 4; abs++) {
+        const local = toLocal(abs);
+        if (local !== 0) {
+          state.hands[local] = new Array(snap.handCounts[abs] || 0).fill({ suit: 'S', rank: 1 });
         }
       }
     }
-    state.scores = snap.scores || [10, 10, 10, 10];
-    state.startScores = snap.startScores || [10, 10, 10, 10];
-    state.debts = snap.debts || [0, 0, 0, 0];
+    state.scores = reorder(snap.scores, [10, 10, 10, 10]);
+    state.startScores = reorder(snap.startScores, [10, 10, 10, 10]);
+    state.debts = reorder(snap.debts, [0, 0, 0, 0]);
     state.pot = snap.pot || 0;
     state.counterAvailable = !!snap.counterAvailable;
-    state.counterTarget = snap.counterTarget;
-    if (Array.isArray(snap.names)) state.names = snap.names;
-    if (Array.isArray(snap.seatTypes)) online.seatTypes = snap.seatTypes;
+    state.counterTarget = snap.counterTarget == null ? null : toLocal(snap.counterTarget);
+    if (Array.isArray(snap.names)) state.names = reorder(snap.names, online.seatNames);
+    if (Array.isArray(snap.seatTypes)) online.seatTypes = reorder(snap.seatTypes, ['human', 'cpu', 'cpu', 'cpu']);
     state.declaredSuit = snap.declaredSuit;
     state.drawPenalty = snap.drawPenalty || 0;
     state.soreMultiplier = snap.soreMultiplier || 1;
     state.fieldNumber = snap.fieldNumber;
     state.soreExpired = !!snap.soreExpired;
-    state.declaredOneCard = snap.declaredOneCard || [false, false, false, false];
-    state.eliminated = snap.eliminated || [false, false, false, false];
+    state.declaredOneCard = reorder(snap.declaredOneCard, [false, false, false, false]);
+    state.eliminated = reorder(snap.eliminated, [false, false, false, false]);
     state.deckEmptyZeroWin = !!snap.deckEmptyZeroWin;
     state.openingEight = !!snap.openingEight;
 
     const suitPicker = document.getElementById('suitPicker');
-    if (suitPicker) {
-      suitPicker.classList.toggle('show', state.phase === 'PICK_SUIT' && state.turn === guestSeat);
-    }
+    if (suitPicker) suitPicker.classList.toggle('show', state.phase === 'PICK_SUIT' && state.turn === 0);
     const startBtn = document.getElementById('startBtn');
-    if (startBtn) {
-      startBtn.style.display = (state.phase === 'READY' && online.role === 'host') ? 'inline-block' : 'none';
-    }
+    if (startBtn) startBtn.style.display = 'none';
     const statusEl = document.getElementById('statusMsg');
-    if (statusEl && snap.statusMsg) {
-      statusEl.textContent = snap.statusMsg;
-    }
+    if (statusEl && snap.statusMsg) statusEl.textContent = snap.statusMsg;
+
     render();
+
+    // ホストから届く状態差分をもとに、ゲスト側にも配牌・ドロー・カード移動を再生する。
+    const newTop = state.discard.length ? state.discard[state.discard.length - 1] : null;
+    const discardChanged = !!newTop && (!previousTop ||
+      newTop.suit !== previousTop.suit || newTop.rank !== previousTop.rank ||
+      (newTop._messy && previousTop._messy && newTop._messy.dx !== previousTop._messy.dx));
+    if (snap.phase === 'DEALING' && previousPhase === 'DEALING') {
+      for (let i = 0; i < 4; i++) {
+        if (state.hands[i].length > previousCounts[i]) animateDealCard(i);
+      }
+    } else if (snap.phase === 'PLAYING' && snap.deckCount < previousDeckCount) {
+      let animated = false;
+      for (let i = 0; i < 4; i++) {
+        if (state.hands[i].length > previousCounts[i]) {
+          animateDrawCard(i, 0);
+          animated = true;
+        }
+      }
+      if (!animated && discardChanged) {
+        const player = state.lastDiscarder == null ? 0 : state.lastDiscarder;
+        animatePlayCardToDiscard(player, null, newTop, function() {});
+      }
+    } else if (snap.phase === 'PLAYING' && discardChanged) {
+      const player = state.lastDiscarder == null ? 0 : state.lastDiscarder;
+      animatePlayCardToDiscard(player, null, newTop, function() {});
+    }
+
     if (snap.phase === 'ROUND_OVER') {
       document.getElementById('resultTitle').textContent = snap.resultTitle || 'ラウンド結果';
       document.getElementById('resultReason').textContent = snap.resultReason || '';
@@ -1525,6 +1562,8 @@
     state.playAnimating = false;
     state.revealPlayer = null;
     state.phase = 'READY';
+    // 新しい局では前局の場の碁石を必ず初期化する（4人なら開始時は4個）。
+    state.pot = 0;
     state.counterAvailable = false;
     state.counterTarget = null;
     clearTimeout(state.counterTimer);
@@ -1867,7 +1906,7 @@
     clearTimeout(state.playTimer);
 
     const discardEl = document.getElementById('discardSlot');
-    const fallbackBox = document.getElementById('pBox' + playerIdx);
+    const fallbackBox = document.getElementById(playerIdx === 0 ? 'myHand' : 'pBox' + playerIdx);
     const hasLiveSource = sourceEl && sourceEl.isConnected;
     const fromEl = hasLiveSource ? sourceEl : fallbackBox;
 
@@ -2678,8 +2717,7 @@
     document.getElementById('deckCount').textContent = state.deck.length;
     const deckBtn = document.getElementById('deckBtn');
     // 通常ドローは、自分のターンで山札が残っていれば手札の状況に関係なく可能
-    const activeSeat = isOnlineGuest() ? online.mySeat : 0;
-    const humanCanDraw = state.phase === 'PLAYING' && state.turn === activeSeat;
+    const humanCanDraw = state.phase === 'PLAYING' && state.turn === 0;
     if (humanCanDraw && state.deck.length > 0) {
       deckBtn.classList.remove('disabled');
       deckBtn.setAttribute('aria-label', state.drawPenalty > 0 ? '山札から' + state.drawPenalty + '枚引く' : '山札から1枚引いてターン終了');
@@ -2831,7 +2869,7 @@
     document.getElementById('startBtn').addEventListener('click', startDeal);
     document.getElementById('deckBtn').addEventListener('click', function() {
       if (isOnlineGuest()) {
-        if (state.phase !== 'PLAYING' || state.turn !== online.mySeat || state.deck.length === 0) return;
+        if (state.phase !== 'PLAYING' || state.turn !== 0 || state.deck.length === 0) return;
         sendGuestAction({ type: 'DRAW' });
         return;
       }
