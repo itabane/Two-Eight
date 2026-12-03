@@ -781,6 +781,10 @@
         <option value="1">100%（必ず発生）</option>
       </select>
     </label>
+    <div class="setting-row" style="justify-content:space-between; color:#94a3b8; font-size:0.85rem;">
+      <span>バージョン情報</span>
+      <span id="appVersionText" style="font-family:monospace; color:#cbd5e1;">v202612032018 (2026/12/03 20:18 JST)</span>
+    </div>
     <div style="text-align:right; margin-top:14px;">
       <button type="button" class="btn-primary" id="closeSettingsBtn" style="padding:6px 18px; font-size:0.9rem;">閉じる</button>
     </div>
@@ -982,6 +986,7 @@
     drawPenalty: 0,
     soreMultiplier: 1,
     fieldNumber: null,
+    soreExpired: false,
     declaredOneCard: [false, false, false, false],
     eliminated: [false, false, false, false],
     deckEmptyZeroWin: false,
@@ -1106,6 +1111,7 @@
     state.drawPenalty = 0;
     state.soreMultiplier = 1;
     state.fieldNumber = null;
+    state.soreExpired = false;
     state.declaredOneCard = [false, false, false, false];
     state.eliminated = [false, false, false, false];
     state.deckEmptyZeroWin = false;
@@ -1353,6 +1359,7 @@
       finishRound(lastIdx >= 0 ? lastIdx : playerIdx, '他のプレイヤーが全員脱落し勝利！');
       return;
     }
+    state.soreExpired = true;
     document.getElementById('statusMsg').textContent =
       '山札がなくなったため「' + state.names[playerIdx] + '」は引けません（素上がり有り）。次の人のターンへ進みます';
     state.turn = nextIndex(playerIdx, 1);
@@ -1381,6 +1388,7 @@
       return;
     }
 
+    state.soreExpired = true;
     document.getElementById('statusMsg').textContent =
       state.names[playerIdx] + 'は手札が出せずカードを伏せて負け。次の人のターンへ続きます';
     state.turn = nextIndex(playerIdx, 1);
@@ -1535,6 +1543,7 @@
       state.declaredSuit = null;
       state.soreMultiplier = 1;
       state.fieldNumber = card.rank;
+      state.soreExpired = false;
 
       const rName = RANK_NAMES[card.rank];
       const sName = SUIT_INFO[card.suit].name;
@@ -1667,6 +1676,7 @@
         state.hands[playerIdx].push(c);
       }
       state.drawPenalty = 0;
+      state.soreExpired = true;
       // 宣言状態は維持する
       document.getElementById('statusMsg').textContent =
         state.names[playerIdx] + 'が2のカード効果で' + n + '枚引きました';
@@ -1685,6 +1695,7 @@
     state.hands[playerIdx].push(drawn);
     // 手札が2枚以上になったらりっちょき宣言をリセット
     if (state.hands[playerIdx].length > 1) state.declaredOneCard[playerIdx] = false;
+    state.soreExpired = true;
     document.getElementById('statusMsg').textContent = state.names[playerIdx] + 'が山札から1枚引きました';
     state.turn = nextIndex(playerIdx, 1);
     render();
@@ -1790,6 +1801,7 @@
       }
       state.fieldNumber = lastCard.rank * countNeeded;
       state.soreMultiplier = 1;
+      state.soreExpired = false;
       state.declaredSuit = null;
 
       const rideSuffix = Math.random() < 0.5 ? '乗り！' : '乗れんのか？？';
@@ -1856,6 +1868,7 @@
   }
 
   function canSoreSore(playerIdx) {
+    if (state.soreExpired) return false;
     const fNum = getFieldNumber();
     if (fNum == null) return false;
     return handSum(state.hands[playerIdx]) === fNum;
@@ -1869,7 +1882,12 @@
       beginSoreSoreCall(0, 'あなたが「ソレソレ！！」で上がり！（合計: ' + handSum(state.hands[0]) + '）');
     } else {
       if (document.getElementById('safeSoreSelect').value === 'on') {
-        document.getElementById('statusMsg').textContent = '手札合計と場札の数字が一致していません（誤ソレソレ！！防止中）';
+        const fNum = getFieldNumber();
+        if (state.soreExpired && fNum != null && handSum(state.hands[0]) === fNum) {
+          document.getElementById('statusMsg').textContent = '山札を引いて次のターンに進んだ後はソレソレ！！無効です（誤ソレソレ！！防止中）';
+        } else {
+          document.getElementById('statusMsg').textContent = '手札合計と場札の数字が一致していません（誤ソレソレ！！防止中）';
+        }
       } else {
         const myStoneEl = document.getElementById('pStones0') || document.getElementById('pBox0');
         const potEl = document.getElementById('potStones') || document.querySelector('.pot-display');
