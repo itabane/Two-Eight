@@ -710,7 +710,7 @@
   <div class="p-bottom" id="pBox0">
     <div class="action-bar">
       <div class="p-header">
-        <span>あなた</span>
+        <span id="pName0">あなた</span>
         <span class="oya-badge" id="oya0">親</span>
         
     <div class="stone-row" id="pStones0" aria-label="所持碁石"></div>
@@ -786,7 +786,7 @@
     </label>
     <div class="setting-row" style="justify-content:space-between; color:#94a3b8; font-size:0.85rem;">
       <span>バージョン情報</span>
-      <span id="appVersionText" style="font-family:monospace; color:#cbd5e1;">2026-12-03 2301 JST / P2P</span>
+      <span id="appVersionText" style="font-family:monospace; color:#cbd5e1;">2026-12-03 2315 JST / P2P</span>
     </div>
     <div style="text-align:right; margin-top:14px;">
       <button type="button" class="btn-primary" id="closeSettingsBtn" style="padding:6px 18px; font-size:0.9rem;">閉じる</button>
@@ -1168,35 +1168,63 @@
     const statusEl = document.getElementById('statusMsg');
     if (statusEl && snap.statusMsg) statusEl.textContent = snap.statusMsg;
 
-    render();
-
     // ホストから届く状態差分をもとに、ゲスト側にも配牌・ドロー・カード移動を再生する。
+    // 場札の更新はアニメ完了後に行う（先に書き換えられると不自然になるため）。
     const newTop = state.discard.length ? state.discard[state.discard.length - 1] : null;
     const discardChanged = !!newTop && (!previousTop ||
       newTop.suit !== previousTop.suit || newTop.rank !== previousTop.rank ||
       (newTop._messy && previousTop._messy && newTop._messy.dx !== previousTop._messy.dx));
+
+    let pendingDiscardReveal = null;
+    const isPlayDiscardAnim =
+      discardChanged &&
+      snap.phase === 'PLAYING' &&
+      (previousPhase === 'DEALING' || previousPhase === 'PLAYING');
+    const isDrawAnim =
+      snap.phase === 'PLAYING' &&
+      snap.deckCount < previousDeckCount &&
+      state.hands.some(function(h, i) { return h.length > previousCounts[i]; });
+
+    if (isPlayDiscardAnim && !isDrawAnim) {
+      // 新しい場札を一時的に外して描画し、アニメ後に戻す
+      pendingDiscardReveal = state.discard.pop();
+    }
+
+    render();
+
     if (snap.phase === 'DEALING' && previousPhase === 'DEALING') {
       for (let i = 0; i < 4; i++) {
         if (state.hands[i].length > previousCounts[i]) animateDealCard(i);
       }
-    } else if (snap.phase === 'PLAYING' && previousPhase === 'DEALING' && discardChanged) {
-      // 配牌後に山札からめくられる最初の場札は、プレイヤーの手札を経由させない。
-      animateDeckToDiscard(newTop);
-    } else if (snap.phase === 'PLAYING' && snap.deckCount < previousDeckCount) {
-      let animated = false;
+    } else if (snap.phase === 'PLAYING' && previousPhase === 'DEALING' && pendingDiscardReveal) {
+      // 配牌後に山札からめくられる最初の場札
+      const card = pendingDiscardReveal;
+      pendingDiscardReveal = null;
+      animateDeckToDiscard(card);
+      setTimeout(function() {
+        state.discard.push(card);
+        render();
+      }, 430);
+    } else if (isDrawAnim) {
       for (let i = 0; i < 4; i++) {
         if (state.hands[i].length > previousCounts[i]) {
           animateDrawCard(i, 0);
-          animated = true;
         }
       }
-      if (!animated && discardChanged) {
-        const player = state.lastDiscarder == null ? 0 : state.lastDiscarder;
-        animatePlayCardToDiscard(player, null, newTop, function() {});
+      if (pendingDiscardReveal) {
+        // ドローと同時に場札が変わった場合は即座に反映（稀）
+        state.discard.push(pendingDiscardReveal);
+        pendingDiscardReveal = null;
+        render();
       }
-    } else if (snap.phase === 'PLAYING' && discardChanged) {
+    } else if (pendingDiscardReveal) {
       const player = state.lastDiscarder == null ? 0 : state.lastDiscarder;
-      animatePlayCardToDiscard(player, null, newTop, function() {});
+      const card = pendingDiscardReveal;
+      pendingDiscardReveal = null;
+      animatePlayCardToDiscard(player, null, card, function() {
+        state.discard.push(card);
+        render();
+      });
     }
 
     if (snap.phase === 'ROUND_OVER') {
@@ -1333,6 +1361,7 @@
           state.names[assignedSeat] = gName;
           document.getElementById('hostConnStatus').textContent = gName + ' が席' + (assignedSeat + 1) + 'に参加しました';
           updateOnlineBadgeAndModal();
+          render();
           conn.send({ type: 'WELCOME', seat: assignedSeat, roomId: online.roomId });
           broadcastOnlineState();
         } else if (msg.type === 'GUEST_ACTION') {
@@ -1347,6 +1376,7 @@
         state.names[assignedSeat] = defaultCpuNames[assignedSeat];
         document.getElementById('hostConnStatus').textContent = '席' + (assignedSeat + 1) + 'が切断されたためCPUに切り替えました';
         updateOnlineBadgeAndModal();
+        render();
         broadcastOnlineState();
       });
     });
@@ -2002,9 +2032,13 @@
       if (finished) return;
       finished = true;
       clearTimeout(state.playTimer);
-      if (flying.parentNode) flying.remove();
+      // 先に場札を更新してから飛んでいるカードを消す（隙間のチラつき防止）
       state.playAnimating = false;
-      onComplete();
+      try { onComplete(); } catch (e) {}
+      // 場札描画の直後に重なって消す
+      requestAnimationFrame(function() {
+        if (flying.parentNode) flying.remove();
+      });
     }
 
     try {
@@ -2822,6 +2856,10 @@
         box.classList.remove('active');
       }
       document.getElementById('oya' + i).style.display = state.dealer === i ? 'inline-block' : 'none';
+      const nameEl = document.getElementById('pName' + i);
+      if (nameEl) {
+        nameEl.textContent = state.names[i] || ('席' + (i + 1));
+      }
       const stoneHolder = document.getElementById('pStones' + i);
       if (stoneHolder) {
         renderStoneGroups(stoneHolder, state.scores[i], state.debts[i]);
