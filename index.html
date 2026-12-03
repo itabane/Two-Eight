@@ -1037,6 +1037,19 @@
     return online.enabled && online.role === 'host';
   }
 
+
+  // オンラインでは接続中のゲスト席も人間として扱う。
+  // オフライン時だけ席0以外をCPUとする。
+  function isCpuControlledSeat(seat) {
+    if (isOnlineGuest()) return false;
+    if (isOnlineHost()) return online.seatTypes[seat] !== 'human';
+    return seat !== 0;
+  }
+
+  function shouldScheduleAiTurn(seat) {
+    return state.phase === 'PLAYING' && isCpuControlledSeat(seat);
+  }
+
   function updateOnlineBadgeAndModal() {
     const badge = document.getElementById('onlineBadge');
     const seatsEl = document.getElementById('onlineSeatsList');
@@ -1198,7 +1211,7 @@
       document.getElementById('statusMsg').textContent = state.names[seat] + 'が「' + SUIT_INFO[action.suit].name + '」を指定しました';
       state.turn = nextIndex(seat, 1);
       render();
-      if (state.turn !== 0 && state.phase === 'PLAYING') scheduleAiTurn();
+      if (shouldScheduleAiTurn(state.turn)) scheduleAiTurn();
       broadcastOnlineState();
     } else if (action.type === 'DECLARE_RICCHOKI' && state.phase === 'PLAYING' && canDeclareRicchoki(seat) && !state.declaredOneCard[seat]) {
       state.declaredOneCard[seat] = true;
@@ -1709,7 +1722,7 @@
               '配牌完了！親の「' + state.names[state.turn] + '」から反時計回りにスタート';
           }
           render();
-          if (state.turn !== 0) {
+          if (shouldScheduleAiTurn(state.turn)) {
             scheduleAiTurn();
           }
         }
@@ -1787,7 +1800,7 @@
       '山札がなくなったため「' + state.names[playerIdx] + '」は引けません（素上がり有り）。次の人のターンへ進みます';
     state.turn = nextIndex(playerIdx, 1);
     render();
-    if (state.turn !== 0 && state.phase === 'PLAYING') {
+    if (shouldScheduleAiTurn(state.turn)) {
       scheduleAiTurn();
     }
   }
@@ -1816,7 +1829,7 @@
       state.names[playerIdx] + 'は手札が出せずカードを伏せて負け。次の人のターンへ続きます';
     state.turn = nextIndex(playerIdx, 1);
     render();
-    if (state.turn !== 0 && state.phase === 'PLAYING') {
+    if (shouldScheduleAiTurn(state.turn)) {
       scheduleAiTurn();
     }
   }
@@ -1959,7 +1972,7 @@
       state.lastDiscarder = playerIdx;
       state.openingEight = false;
       // 一度「りっちょき！」宣言した状態は維持する
-      if (state.hands[playerIdx].length === 1 && playerIdx !== 0 && !state.declaredOneCard[playerIdx]) {
+      if (state.hands[playerIdx].length === 1 && isCpuControlledSeat(playerIdx) && !state.declaredOneCard[playerIdx]) {
         state.declaredOneCard[playerIdx] = true;
         // CPUのりっちょき！宣言（後でまとめて表示するためフラグだけ立てる）
       }
@@ -1973,7 +1986,7 @@
       const rideSuffix = isSameRank ? (Math.random() < 0.5 ? '乗り！' : '乗れんのか？？') : '';
       const calloutTitle = isSameRank ? (rName + rideSuffix) : rName;
       showCallout(calloutTitle, state.names[playerIdx] + ': ' + sName + 'の' + rankLabel(card.rank));
-    if (state.hands[playerIdx].length === 1 && playerIdx !== 0 && state.declaredOneCard[playerIdx]) {
+    if (state.hands[playerIdx].length === 1 && isCpuControlledSeat(playerIdx) && state.declaredOneCard[playerIdx]) {
       setTimeout(function() {
         showCallout('りっちょき！', state.names[playerIdx] + 'が1枚になったことを宣言！');
         document.getElementById('statusMsg').textContent =
@@ -2037,7 +2050,7 @@
 
       state.turn = nextIndex(playerIdx, step);
       render();
-      if (state.turn !== 0 && state.phase === 'PLAYING') {
+      if (shouldScheduleAiTurn(state.turn)) {
         scheduleAiTurn();
       }
     });
@@ -2051,7 +2064,7 @@
     document.getElementById('statusMsg').textContent = 'あなたが「' + SUIT_INFO[suit].name + '」を指定しました';
     state.turn = nextIndex(0, 1);
     render();
-    if (state.turn !== 0) {
+    if (shouldScheduleAiTurn(state.turn)) {
       scheduleAiTurn();
     }
   }
@@ -2105,7 +2118,7 @@
         state.names[playerIdx] + 'が2のカード効果で' + n + '枚引きました';
       state.turn = nextIndex(playerIdx, 1);
       render();
-      if (state.turn !== 0) scheduleAiTurn();
+      if (shouldScheduleAiTurn(state.turn)) scheduleAiTurn();
       return;
     }
 
@@ -2122,7 +2135,7 @@
     document.getElementById('statusMsg').textContent = state.names[playerIdx] + 'が山札から1枚引きました';
     state.turn = nextIndex(playerIdx, 1);
     render();
-    if (state.turn !== 0) scheduleAiTurn();
+    if (shouldScheduleAiTurn(state.turn)) scheduleAiTurn();
   }
 
   let pendingMultiRequest = null;
@@ -2154,7 +2167,11 @@
         pendingMultiRequest = null;
         closeModal('topCardModal');
         if (req) {
-          playMultiCards(req.playerIdx, req.countNeeded, handIdx);
+          if (isOnlineGuest()) {
+            sendGuestAction({ type: 'MULTI_CARDS', countNeeded: req.countNeeded, chosenTopHandIdx: handIdx });
+          } else {
+            playMultiCards(req.playerIdx, req.countNeeded, handIdx);
+          }
         }
       });
       choicesEl.appendChild(btn);
@@ -2234,7 +2251,7 @@
         : state.names[playerIdx] + ': ' + RANK_NAMES[lastCard.rank] + rideSuffix + ' ×' + countNeeded + '（場の数: ' + state.fieldNumber + '）';
       showCallout(rankCallout, subCallout);
 
-      if (state.hands[playerIdx].length === 1 && playerIdx !== 0 && !state.declaredOneCard[playerIdx]) {
+      if (state.hands[playerIdx].length === 1 && isCpuControlledSeat(playerIdx) && !state.declaredOneCard[playerIdx]) {
         state.declaredOneCard[playerIdx] = true;
         setTimeout(function() {
           showCallout('りっちょき！', state.names[playerIdx] + 'が1枚になったことを宣言！');
@@ -2274,7 +2291,7 @@
 
       state.turn = nextIndex(playerIdx, 1);
       render();
-      if (state.turn !== 0 && state.phase === 'PLAYING') scheduleAiTurn();
+      if (shouldScheduleAiTurn(state.turn)) scheduleAiTurn();
     });
     return true;
   }
@@ -2335,7 +2352,7 @@
   function scheduleAiTurn() {
     clearTimeout(state.aiTimer);
     state.aiTimer = setTimeout(function() {
-      if (state.phase !== 'PLAYING' || state.turn === 0) return;
+      if (state.phase !== 'PLAYING' || !isCpuControlledSeat(state.turn)) return;
       const p = state.turn;
 
       // CPUのりっちょき！宣言
@@ -2849,9 +2866,21 @@
       }
       declareOneCard();
     });
-    document.getElementById('suagariBtn').addEventListener('click', function() { if (!state.playAnimating) handleInterruptMulti(2); });
-    document.getElementById('kanBtn').addEventListener('click', function() { if (!state.playAnimating) handleInterruptMulti(3); });
-    document.getElementById('yonmaiBtn').addEventListener('click', function() { if (!state.playAnimating) handleInterruptMulti(4); });
+    document.getElementById('suagariBtn').addEventListener('click', function() {
+      if (state.playAnimating) return;
+      if (isOnlineGuest()) sendGuestAction({ type: 'MULTI_CARDS', countNeeded: 2 });
+      else handleInterruptMulti(2);
+    });
+    document.getElementById('kanBtn').addEventListener('click', function() {
+      if (state.playAnimating) return;
+      if (isOnlineGuest()) sendGuestAction({ type: 'MULTI_CARDS', countNeeded: 3 });
+      else handleInterruptMulti(3);
+    });
+    document.getElementById('yonmaiBtn').addEventListener('click', function() {
+      if (state.playAnimating) return;
+      if (isOnlineGuest()) sendGuestAction({ type: 'MULTI_CARDS', countNeeded: 4 });
+      else handleInterruptMulti(4);
+    });
     document.getElementById('settingsBtn').addEventListener('click', function() { openModal('settingsModal'); });
     document.getElementById('closeSettingsBtn').addEventListener('click', function() { closeModal('settingsModal'); render(); });
     document.getElementById('showHandSumSelect').addEventListener('change', render);
