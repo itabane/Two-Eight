@@ -786,7 +786,7 @@
     </label>
     <div class="setting-row" style="justify-content:space-between; color:#94a3b8; font-size:0.85rem;">
       <span>バージョン情報</span>
-      <span id="appVersionText" style="font-family:monospace; color:#cbd5e1;">v202612031230 (2026/12/03 12:30 JST / P2P / suit-pick-fix)</span>
+      <span id="appVersionText" style="font-family:monospace; color:#cbd5e1;">2026-12-03 2146</span>
     </div>
     <div style="text-align:right; margin-top:14px;">
       <button type="button" class="btn-primary" id="closeSettingsBtn" style="padding:6px 18px; font-size:0.9rem;">閉じる</button>
@@ -1071,7 +1071,7 @@
       hostIdText.textContent = online.roomId;
     }
     if (hostStartBtn) {
-      hostStartBtn.style.display = online.enabled && online.role === 'host' ? 'inline-block' : 'none';
+      hostStartBtn.style.display = 'none';
     }
     if (seatsEl) {
       const lines = [];
@@ -1113,6 +1113,7 @@
       eliminated: state.eliminated.slice(),
       deckEmptyZeroWin: state.deckEmptyZeroWin,
       openingEight: state.openingEight,
+      roundResult: state.roundResult,
       statusMsg: document.getElementById('statusMsg') ? document.getElementById('statusMsg').textContent : ''
     };
   }
@@ -1171,11 +1172,18 @@
     state.eliminated = rotate(snap.eliminated, [false, false, false, false]);
     state.deckEmptyZeroWin = !!snap.deckEmptyZeroWin;
     state.openingEight = !!snap.openingEight;
+    state.roundResult = snap.roundResult || null;
 
     const suitPicker = document.getElementById('suitPicker');
     if (suitPicker) suitPicker.classList.toggle('show', state.phase === 'PICK_SUIT' && state.turn === 0);
     const startBtn = document.getElementById('startBtn');
-    if (startBtn) startBtn.style.display = 'none';
+    if (startBtn) { startBtn.style.display = state.phase === 'READY' && state.dealer === 0 ? 'inline-block' : 'none'; startBtn.disabled = state.phase !== 'READY'; }
+    if (state.phase === 'ROUND_OVER' && state.roundResult) {
+      renderRoundResultFromData(state.roundResult);
+      openModal('resultModal');
+    } else if (state.phase !== 'REVEAL') {
+      closeModal('resultModal');
+    }
     const statusEl = document.getElementById('statusMsg');
     if (statusEl && snap.statusMsg) statusEl.textContent = snap.statusMsg;
     render();
@@ -1200,7 +1208,11 @@
 
   function handleGuestActionOnHost(seat, action) {
     if (!isOnlineHost() || !action) return;
-    if (action.type === 'PLAY_CARD' && state.phase === 'PLAYING' && state.turn === seat) {
+    if (action.type === 'START_DEAL' && state.phase === 'READY' && state.dealer === seat) {
+      startDeal();
+    } else if (action.type === 'NEXT_ROUND' && state.phase === 'ROUND_OVER' && state.dealer === seat) {
+      prepareRound();
+    } else if (action.type === 'PLAY_CARD' && state.phase === 'PLAYING' && state.turn === seat) {
       playCard(seat, action.cardIdx, null);
     } else if (action.type === 'DRAW' && state.phase === 'PLAYING' && state.turn === seat) {
       executeDraw(seat);
@@ -1430,7 +1442,8 @@
     playAnimating: false,
     revealPlayer: null,
     revealTimer: null,
-    zeroWinTimer: null
+    zeroWinTimer: null,
+    roundResult: null
   };
 
   function repayDebtsIfPossible(playerIdx) {
@@ -1532,6 +1545,8 @@
     state.playAnimating = false;
     state.revealPlayer = null;
     state.phase = 'READY';
+    state.roundResult = null;
+    closeModal('resultModal');
     state.counterAvailable = false;
     state.counterTarget = null;
     clearTimeout(state.counterTimer);
@@ -1551,7 +1566,7 @@
     state.openingEight = false;
     document.getElementById('suitPicker').classList.remove('show');
     const startBtn = document.getElementById('startBtn');
-    startBtn.style.display = 'inline-block';
+    startBtn.style.display = (!online.enabled || state.dealer === 0) ? 'inline-block' : 'none';
     startBtn.disabled = false;
     const myHandEl = document.getElementById('myHand');
     if (myHandEl) myHandEl.scrollLeft = 0;
@@ -1651,6 +1666,7 @@
 
   function startDeal() {
     if (state.phase !== 'READY') return;
+    if (online.enabled && isOnlineHost() && state.dealer !== 0) return;
     if (online.enabled) {
       closeModal('onlineModal');
     }
@@ -2028,7 +2044,7 @@
       // CPU席だけが手札の最多柄を自動選択する。
       if (!isCpuControlledSeat(playerIdx)) {
         state.phase = 'PICK_SUIT';
-        document.getElementById('suitPicker').classList.add('show');
+        document.getElementById('suitPicker').classList.toggle('show', playerIdx === 0);
         document.getElementById('statusMsg').textContent =
           state.names[playerIdx] + '！次の人に出させる柄を選んでください';
         render();
@@ -2481,24 +2497,40 @@
       deltas[i] = state.scores[i] - (state.startScores[i] || 0);
     }
 
+    state.roundResult = {
+      winnerIdx: winnerIdx,
+      reasonText: reason + ' 場の碁石' + collected + '個' + bonusNote,
+      names: state.names.slice(), scores: state.scores.slice(), debts: state.debts.slice(), deltas: deltas.slice()
+    };
+    renderRoundResultFromData(state.roundResult);
+    render();
+    openModal('resultModal');
+  }
+
+  function renderRoundResultFromData(data) {
+    if (!data) return;
+    const nextRoundBtn = document.getElementById('nextRoundBtn');
+    if (nextRoundBtn) nextRoundBtn.style.display = (!online.enabled || state.dealer === 0) ? 'inline-block' : 'none';
+    const winnerIdx = Number(data.winnerIdx) || 0;
     document.getElementById('resultTitle').textContent =
-      '勝者: ' + state.names[winnerIdx] + '（次の親になります）';
-    document.getElementById('resultReason').textContent = reason + ' 場の碁石' + collected + '個' + bonusNote;
+      '勝者: ' + (data.names[winnerIdx] || 'プレイヤー') + '（次の親になります）';
+    document.getElementById('resultReason').textContent = data.reasonText || '';
     const tbody = document.getElementById('resultBody');
     tbody.innerHTML = '';
     for (let i = 0; i < 4; i++) {
+      const score = Number(data.scores[i]) || 0;
+      const debt = Number(data.debts[i]) || 0;
+      const delta = Number(data.deltas[i]) || 0;
       const tr = document.createElement('tr');
-      const sign = deltas[i] >= 0 ? '+' + deltas[i] : String(deltas[i]);
-      const debtText = state.debts[i] > 0 ? '（黒石' + state.debts[i] + '個）' : 'なし';
+      const sign = delta >= 0 ? '+' + delta : String(delta);
+      const debtText = debt > 0 ? '（黒石' + debt + '個）' : 'なし';
       tr.innerHTML =
-        '<td><strong>' + state.names[i] + '</strong>' + (i === winnerIdx ? ' 👑' : '') + '</td>' +
-        '<td>' + state.scores[i] + '個</td>' +
-        '<td style="color:' + (deltas[i] >= 0 ? '#4ade80' : '#f87171') + '; font-weight:bold;">' + sign + '個</td>' +
+        '<td><strong>' + (data.names[i] || ('席' + (i + 1))) + '</strong>' + (i === winnerIdx ? ' 👑' : '') + '</td>' +
+        '<td>' + score + '個</td>' +
+        '<td style="color:' + (delta >= 0 ? '#4ade80' : '#f87171') + '; font-weight:bold;">' + sign + '個</td>' +
         '<td>' + debtText + '</td>';
       tbody.appendChild(tr);
     }
-    render();
-    openModal('resultModal');
   }
 
   function canCounterPlay(playerIdx) {
@@ -2653,6 +2685,14 @@
   }
 
   function render() {
+    const suitPicker = document.getElementById('suitPicker');
+    if (suitPicker) suitPicker.classList.toggle('show', state.phase === 'PICK_SUIT' && state.turn === 0);
+    const startBtn = document.getElementById('startBtn');
+    if (startBtn) {
+      const localParentCanStart = state.phase === 'READY' && (!online.enabled || state.dealer === 0);
+      startBtn.style.display = localParentCanStart ? 'inline-block' : 'none';
+      startBtn.disabled = !localParentCanStart;
+    }
     const potCount = document.getElementById('potCount');
     const potStones = document.getElementById('potStones');
     if (potCount) potCount.textContent = state.pot;
@@ -2845,7 +2885,14 @@
   }
 
   function init() {
-    document.getElementById('startBtn').addEventListener('click', startDeal);
+    document.getElementById('startBtn').addEventListener('click', function() {
+      if (isOnlineGuest()) {
+        if (state.phase === 'READY' && state.dealer === 0) sendGuestAction({ type: 'START_DEAL' });
+        return;
+      }
+      if (online.enabled && state.dealer !== 0) return;
+      startDeal();
+    });
     document.getElementById('deckBtn').addEventListener('click', function() {
       if (isOnlineGuest()) {
         if (state.phase !== 'PLAYING' || state.turn !== 0 || state.deck.length === 0) return;
@@ -2940,6 +2987,11 @@
       prepareRound();
     });
     document.getElementById('nextRoundBtn').addEventListener('click', function() {
+      if (isOnlineGuest()) {
+        if (state.phase === 'ROUND_OVER' && state.dealer === 0) sendGuestAction({ type: 'NEXT_ROUND' });
+        return;
+      }
+      if (online.enabled && state.dealer !== 0) return;
       closeModal('resultModal');
       prepareRound();
     });
@@ -3031,12 +3083,8 @@
       }
     });
     document.getElementById('hostStartOnlineRoundBtn').addEventListener('click', function() {
+      // 開始権限は親プレイヤーのゲーム画面上の「開始」ボタンに一本化
       closeModal('onlineModal');
-      if (state.phase === 'READY') {
-        startDeal();
-      } else {
-        prepareRound();
-      }
     });
 
     updateOnlineBadgeAndModal();
