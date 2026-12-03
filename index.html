@@ -786,7 +786,7 @@
     </label>
     <div class="setting-row" style="justify-content:space-between; color:#94a3b8; font-size:0.85rem;">
       <span>バージョン情報</span>
-      <span id="appVersionText" style="font-family:monospace; color:#cbd5e1;">2026-12-03 2146</span>
+      <span id="appVersionText" style="font-family:monospace; color:#cbd5e1;">2026-12-03 2206</span>
     </div>
     <div style="text-align:right; margin-top:14px;">
       <button type="button" class="btn-primary" id="closeSettingsBtn" style="padding:6px 18px; font-size:0.9rem;">閉じる</button>
@@ -1026,7 +1026,8 @@
     guestConns: [null, null, null, null], // seat 1..3
     seatTypes: ['human', 'cpu', 'cpu', 'cpu'], // 'human' | 'cpu'
     seatNames: ['あなた', 'トランプマン', '店長', 'スゲさん'],
-    suppressBroadcast: false
+    suppressBroadcast: false,
+    remoteSnapshot: null
   };
 
   function isOnlineGuest() {
@@ -1114,13 +1115,21 @@
       deckEmptyZeroWin: state.deckEmptyZeroWin,
       openingEight: state.openingEight,
       roundResult: state.roundResult,
-      statusMsg: document.getElementById('statusMsg') ? document.getElementById('statusMsg').textContent : ''
+      statusMsg: (function() {
+        const message = document.getElementById('statusMsg') ? document.getElementById('statusMsg').textContent : '';
+        return /出せるカードがありません|出せる札がない|2を出せないため|山札から.*引いてください/.test(message) ? '' : message;
+      })()
     };
   }
 
   function applyRemoteStateSnapshot(snap, guestSeat) {
     if (!snap) return;
     online.suppressBroadcast = true;
+    const previousRemote = online.remoteSnapshot;
+    const previousPhase = state.phase;
+    const previousDiscardCount = state.discard.length;
+    const previousDeckCount = state.deck.length;
+    const previousHandCounts = state.hands.map(function(h) { return h.length; });
 
     // ホスト側の座席番号を、ゲスト自身が必ず0番（画面下）になるよう回転する。
     // これにより手札・手番・名前・親・各プレイヤー情報の表示位置が一致する。
@@ -1185,8 +1194,39 @@
       closeModal('resultModal');
     }
     const statusEl = document.getElementById('statusMsg');
-    if (statusEl && snap.statusMsg) statusEl.textContent = snap.statusMsg;
+    // 「出せる札がない」等は手札の内容を推測できるため、公開同期しない。
+    const publicStatus = String(snap.statusMsg || '').match(/出せるカードがありません|出せる札がない|2を出せないため|山札から.*引いてください/)
+      ? '' : String(snap.statusMsg || '');
+    if (statusEl && publicStatus) statusEl.textContent = publicStatus;
     render();
+
+    // ホスト側で発生した演出をゲスト画面でも再生する。
+    // 初回同期は演出対象にせず、状態差分があるときだけ実行する。
+    if (previousRemote) {
+      if (state.phase === 'PLAYING' && state.discard.length > previousDiscardCount) {
+        const playedCard = state.discard[state.discard.length - 1];
+        const actor = state.lastDiscarder == null ? 1 : state.lastDiscarder;
+        animatePlayCardToDiscard(actor, null, playedCard, function() {});
+      } else if (state.deck.length < previousDeckCount) {
+        const countDiffs = state.hands.map(function(hand, i) {
+          return hand.length - (previousHandCounts[i] || 0);
+        });
+        countDiffs.forEach(function(delta, localSeat) {
+          for (let n = 0; n < Math.min(Math.max(0, delta), 8); n++) {
+            animateDrawCard(localSeat, n * 90);
+          }
+        });
+      }
+    } else if (previousPhase === 'READY' && state.phase === 'PLAYING') {
+      // 初回の配牌同期時にも、配り演出をゲスト側で再生する。
+      for (let seat = 0; seat < 4; seat++) {
+        const count = state.hands[seat].length;
+        for (let n = 0; n < count; n++) {
+          setTimeout(function() { animateDealCard(seat); }, (seat * count + n) * 90);
+        }
+      }
+    }
+    online.remoteSnapshot = { phase: state.phase, discardCount: state.discard.length, deckCount: state.deck.length };
     updateOnlineBadgeAndModal();
     online.suppressBroadcast = false;
   }
@@ -1395,6 +1435,7 @@
       try { online.peer.destroy(); } catch (e) {}
     }
     online.enabled = false;
+    online.remoteSnapshot = null;
     online.role = 'none';
     online.mySeat = 0;
     online.roomId = '';
@@ -2721,13 +2762,9 @@
     if (zeroWinBadge) {
       zeroWinBadge.style.display = canZeroHandWin() ? 'inline-block' : 'none';
     }
+    // ドロー累積枚数は手札情報につながるため、画面上部には表示しない。
     const stackBadge = document.getElementById('drawStackBadge');
-    if (state.drawPenalty > 0) {
-      stackBadge.style.display = 'inline-block';
-      stackBadge.textContent = '2枚ドロー対象';
-    } else {
-      stackBadge.style.display = 'none';
-    }
+    if (stackBadge) stackBadge.style.display = 'none';
 
     document.getElementById('deckCount').textContent = state.deck.length;
     const deckBtn = document.getElementById('deckBtn');
