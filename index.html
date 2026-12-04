@@ -798,7 +798,7 @@
     </label>
     <div class="setting-row" style="justify-content:space-between; color:#94a3b8; font-size:0.85rem;">
       <span>バージョン情報</span>
-      <span id="appVersionText" style="font-family:monospace; color:#cbd5e1;">2026-12-04 21:00</span>
+      <span id="appVersionText" style="font-family:monospace; color:#cbd5e1;">2026-12-04 21:02</span>
     </div>
     <div style="text-align:right; margin-top:14px;">
       <button type="button" class="btn-primary" id="closeSettingsBtn" style="padding:6px 18px; font-size:0.9rem;">閉じる</button>
@@ -1048,7 +1048,10 @@
     intentionalLeave: false,
     reconnecting: false,
     heartbeatTimer: null,
-    reconnectTimer: null
+    reconnectTimer: null,
+    guestReadyClicked: false,
+    guestDismissedResult: false,
+    guestReadySeats: [false, false, false, false]
   };
 
   function isOnlineGuest() {
@@ -1101,6 +1104,8 @@
 
   function serializePublicStateForSeat(targetSeat) {
     return {
+      yourSeat: targetSeat,
+      guestReadySeats: online.guestReadySeats.slice(),
       phase: state.phase,
       dealer: state.dealer,
       turn: state.turn,
@@ -1137,9 +1142,11 @@
   function applyRemoteStateSnapshot(snap, guestSeat) {
     if (!snap) return;
     online.suppressBroadcast = true;
+    const effectiveSeat = (typeof snap.yourSeat === 'number') ? snap.yourSeat : guestSeat;
+    if (typeof snap.yourSeat === 'number') online.mySeat = snap.yourSeat;
 
     // ゲスト画面では参加者本人を常に画面下（ローカル席0）へ配置する。
-    const toLocal = function(absSeat) { return (absSeat - guestSeat + 4) % 4; };
+    const toLocal = function(absSeat) { return (absSeat - effectiveSeat + 4) % 4; };
     const reorder = function(values, fallback) {
       const src = Array.isArray(values) ? values : fallback;
       const out = [null, null, null, null];
@@ -1188,8 +1195,49 @@
     state.deckEmptyZeroWin = !!snap.deckEmptyZeroWin;
     state.openingEight = !!snap.openingEight;
 
+    if (state.phase !== 'READY') {
+      online.guestReadyClicked = false;
+    }
+    if (state.phase === 'ROUND_OVER' && previousPhase !== 'ROUND_OVER') {
+      online.guestDismissedResult = false;
+    }
+
     const suitPicker = document.getElementById('suitPicker');
     if (suitPicker) suitPicker.classList.toggle('show', state.phase === 'PICK_SUIT' && state.turn === 0);
+    const startBtn = document.getElementById('startBtn');
+    if (startBtn) {
+      if (state.phase === 'READY') {
+        startBtn.style.display = 'inline-block';
+        if (state.dealer === 0) {
+          startBtn.disabled = false;
+          startBtn.textContent = '開始';
+        } else if (online.guestReadyClicked) {
+          startBtn.disabled = true;
+          startBtn.textContent = '開始待ち...';
+        } else {
+          startBtn.disabled = false;
+          startBtn.textContent = '開始';
+        }
+      } else {
+        startBtn.style.display = 'none';
+        startBtn.disabled = false;
+        startBtn.textContent = '開始';
+      }
+    }
+    const statusEl = document.getElementById('statusMsg');
+    if (statusEl) {
+      if (state.phase === 'READY') {
+        if (state.dealer === 0) {
+          statusEl.textContent = 'あなたが親です。「開始」を押してカードを配ってください';
+        } else if (online.guestReadyClicked) {
+          statusEl.textContent = '開始準備完了！親「' + state.names[state.dealer] + '」の開始を待っています...';
+        } else {
+          statusEl.textContent = '親は「' + state.names[state.dealer] + '」です。「開始」ボタンを押してください';
+        }
+      } else if (snap.statusMsg) {
+        statusEl.textContent = snap.statusMsg;
+      }
+    }
 
     // ホストから届く状態差分をもとに、ゲスト側にも配牌・ドロー・カード移動を再生する。
     // 場札の更新はアニメ完了後に行う（先に書き換えられると不自然になるため）。
@@ -1214,29 +1262,6 @@
     }
 
     render();
-
-    const startBtn = document.getElementById('startBtn');
-    const isGuestReadyDealer = (snap.phase === 'READY' || state.phase === 'READY') && state.dealer === 0;
-    if (startBtn) {
-      if (isGuestReadyDealer) {
-        startBtn.style.display = 'inline-block';
-        startBtn.disabled = false;
-      } else {
-        startBtn.style.display = 'none';
-      }
-    }
-    const statusEl = document.getElementById('statusMsg');
-    if (statusEl) {
-      if (snap.phase === 'READY' || state.phase === 'READY') {
-        if (state.dealer === 0) {
-          statusEl.textContent = 'あなたが親です。「開始」を押してカードを配ってください';
-        } else {
-          statusEl.textContent = '親は「' + state.names[state.dealer] + '」です。開始ボタンを押すのを待っています...';
-        }
-      } else if (snap.statusMsg) {
-        statusEl.textContent = snap.statusMsg;
-      }
-    }
 
     if (snap.phase === 'DEALING' && previousPhase === 'DEALING') {
       for (let i = 0; i < 4; i++) {
@@ -1277,8 +1302,11 @@
       document.getElementById('resultTitle').textContent = snap.resultTitle || 'ラウンド結果';
       document.getElementById('resultReason').textContent = snap.resultReason || '';
       document.getElementById('resultBody').innerHTML = snap.resultBodyHtml || '';
-      openModal('resultModal');
-    } else if (snap.phase === 'READY') {
+      if (!online.guestDismissedResult) {
+        openModal('resultModal');
+      }
+    } else if (snap.phase !== 'READY') {
+      online.guestDismissedResult = false;
       closeModal('resultModal');
     }
     updateOnlineBadgeAndModal();
@@ -1306,11 +1334,13 @@
       closeModal('resultModal');
       prepareRound();
       broadcastOnlineState();
-    } else if (action.type === 'START_DEAL' && state.phase === 'READY') {
-      if (state.dealer === seat) {
-        startDeal();
-      }
-    }
+    } else if (action.type === 'GUEST_READY' && state.phase === 'READY') {
+      online.guestReadySeats[seat] = true;
+      document.getElementById('statusMsg').textContent =
+        state.names[seat] + 'が開始準備完了！親「' + state.names[state.dealer] + '」が「開始」を押すと始まります';
+      broadcastOnlineState();
+    } else if (action.type === 'START_DEAL' && state.phase === 'READY' && state.dealer === seat) {
+      startDeal();
     } else if (action.type === 'PLAY_CARD' && state.phase === 'PLAYING' && state.turn === seat) {
       playCard(seat, action.cardIdx, null);
     } else if (action.type === 'DRAW' && state.phase === 'PLAYING' && state.turn === seat) {
@@ -1857,7 +1887,10 @@
     state.deckEmptyZeroWin = false;
     state.openingEight = false;
     document.getElementById('suitPicker').classList.remove('show');
+    online.guestReadySeats = [false, false, false, false];
+    online.guestReadyClicked = false;
     const startBtn = document.getElementById('startBtn');
+    startBtn.textContent = '開始';
     if (isOnlineHost() && state.dealer !== 0 && isHumanSeat(state.dealer)) {
       startBtn.style.display = 'none';
     } else {
@@ -3258,8 +3291,21 @@
   function init() {
     document.getElementById('startBtn').addEventListener('click', function() {
       if (isOnlineGuest()) {
-        if (state.phase === 'READY' && state.dealer === 0) {
+        if (state.phase !== 'READY') return;
+        if (state.dealer === 0) {
           sendGuestAction({ type: 'START_DEAL' });
+        } else {
+          online.guestReadyClicked = true;
+          const btn = document.getElementById('startBtn');
+          if (btn) {
+            btn.disabled = true;
+            btn.textContent = '開始待ち...';
+          }
+          const st = document.getElementById('statusMsg');
+          if (st) {
+            st.textContent = '開始準備完了！親「' + state.names[state.dealer] + '」の開始を待っています...';
+          }
+          sendGuestAction({ type: 'GUEST_READY' });
         }
         return;
       }
@@ -3357,6 +3403,7 @@
     });
     document.getElementById('nextRoundBtn').addEventListener('click', function() {
       if (isOnlineGuest()) {
+        online.guestDismissedResult = true;
         closeModal('resultModal');
         sendGuestAction({ type: 'NEXT_ROUND' });
         return;
