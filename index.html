@@ -77,7 +77,7 @@
     flex: 1;
     position: relative;
     display: grid;
-    grid-template-rows: minmax(115px, auto) 1fr 195px;
+    grid-template-rows: minmax(115px, auto) 1fr minmax(220px, auto);
     grid-template-columns: 160px 1fr 160px;
     padding: 8px;
   }
@@ -105,12 +105,13 @@
     grid-row: 3;
     background: rgba(0,0,0,0.45);
     border-radius: 12px 12px 0 0;
-    padding: 8px 14px;
+    padding: 8px 14px 10px;
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
+    justify-content: flex-start;
+    gap: 6px;
     min-height: 0;
-    overflow: hidden;
+    overflow: visible;
   }
   .p-header { display: flex; align-items: center; gap: 6px; font-size: 0.88rem; font-weight: bold; }
   .oya-badge {
@@ -339,18 +340,19 @@
     gap: 6px;
     justify-content: flex-start;
     align-items: flex-end;
-    min-height: 110px;
-    max-height: 120px;
+    min-height: calc(var(--card-h) + 16px);
+    max-height: none;
+    flex: 0 0 auto;
     flex-wrap: nowrap;
     overflow-x: auto;
-    overflow-y: hidden;
+    overflow-y: visible;
     max-width: 100%;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: thin;
     scrollbar-color: rgba(251,191,36,0.6) transparent;
     border: 2px solid transparent;
     border-radius: 12px;
-    padding: 8px 6px 4px;
+    padding: 10px 6px 8px;
     transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
   }
   .hand-cards::-webkit-scrollbar { height: 5px; }
@@ -430,7 +432,7 @@
     position: fixed;
     /* カード中央を隠さないよう、表示位置を画面下部の手札エリアの少し上へ移動 */
     top: auto;
-    bottom: 205px;
+    bottom: 235px;
     left: 50%;
     transform: translate(-50%, 0) scale(0.85);
     background: rgba(15, 23, 42, 0.92);
@@ -469,7 +471,7 @@
   body.layout-mobile .controls button { padding: 5px 7px; font-size: 0.72rem; }
   body.layout-mobile .board {
     grid-template-columns: 58px minmax(0, 1fr) 58px;
-    grid-template-rows: minmax(84px, auto) minmax(0, 1fr) 180px;
+    grid-template-rows: minmax(84px, auto) minmax(0, 1fr) minmax(195px, auto);
     padding: 5px;
   }
   body.layout-mobile { --card-w: 54px; --card-h: 78px; }
@@ -490,9 +492,9 @@
   body.layout-mobile .action-buttons button { padding: 5px 7px; font-size: 0.7rem; }
   body.layout-mobile .hand-cards {
     gap: 3px;
-    min-height: 82px;
-    max-height: 90px;
-    padding: 6px 4px 2px;
+    min-height: calc(var(--card-h) + 12px);
+    max-height: none;
+    padding: 8px 4px 6px;
   }
   body.layout-mobile .card { border-radius: 5px; padding: 3px; }
   body.layout-mobile .card .top-left { font-size: 0.68rem; }
@@ -509,8 +511,8 @@
   body.layout-mobile .declared-suit-display { margin-top: 8px; font-size: 0.78rem; padding: 4px 10px; }
   body.layout-mobile .status-banner { font-size: 0.72rem; padding: 5px 8px; margin-bottom: 4px; }
   body.layout-mobile .pile-label { font-size: 0.65rem; writing-mode: vertical-rl; text-orientation: upright; }
-  body.layout-mobile .callout { bottom: 190px; max-width: 90vw; padding: 9px 14px; font-size: 1.15rem; }
-  body.layout-pc .board { grid-template-columns: 160px minmax(0, 1fr) 160px; grid-template-rows: minmax(115px, auto) minmax(0, 1fr) 195px; }
+  body.layout-mobile .callout { bottom: 215px; max-width: 90vw; padding: 9px 14px; font-size: 1.15rem; }
+  body.layout-pc .board { grid-template-columns: 160px minmax(0, 1fr) 160px; grid-template-rows: minmax(115px, auto) minmax(0, 1fr) minmax(220px, auto); }
   body.layout-pc { --card-w: 72px; --card-h: 104px; }
   .layout-choice { display:flex; align-items:center; gap:4px; font-size:0.8rem; }
 
@@ -786,7 +788,7 @@
     </label>
     <div class="setting-row" style="justify-content:space-between; color:#94a3b8; font-size:0.85rem;">
       <span>バージョン情報</span>
-      <span id="appVersionText" style="font-family:monospace; color:#cbd5e1;">2026-12-03 2315 JST / P2P</span>
+      <span id="appVersionText" style="font-family:monospace; color:#cbd5e1;">2026-12-04 1215 JST / P2P</span>
     </div>
     <div style="text-align:right; margin-top:14px;">
       <button type="button" class="btn-primary" id="closeSettingsBtn" style="padding:6px 18px; font-size:0.9rem;">閉じる</button>
@@ -834,11 +836,25 @@
     <p style="font-size:0.85rem; color:#cbd5e1; margin:4px 0 10px;">
       GitHub Pagesなどの静的ページから直接P2P接続します。空いている席はCPUが担当します（最大4人）。
     </p>
+
     <div class="setting-row" style="flex-direction:column; align-items:stretch; gap:8px;">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-        <span>自分の表示名</span>
+        <span>表示名</span>
         <input type="text" id="onlineNickInput" maxlength="10" value="" placeholder="表示名（任意）" style="background:#1e293b; color:#fff; border:1px solid #64748b; border-radius:6px; padding:6px 10px; font-weight:bold; width:160px;">
       </div>
+    </div>
+
+    <div class="setting-row" style="flex-direction:column; align-items:stretch; gap:8px;">
+      <span>既存のルームに参加</span>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <input type="text" id="joinRoomIdInput" placeholder="ルームIDを入力" style="flex:1; min-width:140px; background:#1e293b; color:#fff; border:1px solid #64748b; border-radius:6px; padding:6px 10px; font-family:monospace; user-select:text;">
+        <button type="button" class="btn-sub" id="joinRoomBtn" style="padding:7px 14px; font-size:0.85rem; background:#0284c7;">参加する</button>
+      </div>
+      <div id="guestConnStatus" style="font-size:0.82rem; color:#93c5fd;"></div>
+    </div>
+
+    <div class="setting-row" style="flex-direction:column; align-items:stretch; gap:8px;">
+      <span>ルーム作成</span>
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
         <span>希望ルームID（任意）</span>
         <input type="text" id="customRoomIdInput" maxlength="24" placeholder="空欄なら自動生成（例: kushiro-28）" style="flex:1; min-width:160px; max-width:240px; background:#1e293b; color:#fff; border:1px solid #64748b; border-radius:6px; padding:6px 10px; font-family:monospace; user-select:text;">
@@ -851,15 +867,6 @@
         <div>ルームID: <strong id="hostRoomIdText" style="font-family:monospace; color:#fde68a; user-select:text;"></strong> <button type="button" class="btn-sub" id="copyRoomIdBtn" style="padding:2px 8px; font-size:0.75rem;">コピー</button></div>
         <div id="hostConnStatus" style="color:#93c5fd; margin-top:4px;">参加者を待っています...</div>
       </div>
-    </div>
-
-    <div class="setting-row" style="flex-direction:column; align-items:stretch; gap:8px;">
-      <span>既存の部屋に参加（ゲスト）</span>
-      <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        <input type="text" id="joinRoomIdInput" placeholder="ルームIDを入力" style="flex:1; min-width:140px; background:#1e293b; color:#fff; border:1px solid #64748b; border-radius:6px; padding:6px 10px; font-family:monospace; user-select:text;">
-        <button type="button" class="btn-sub" id="joinRoomBtn" style="padding:7px 14px; font-size:0.85rem; background:#0284c7;">参加する</button>
-      </div>
-      <div id="guestConnStatus" style="font-size:0.82rem; color:#93c5fd;"></div>
     </div>
 
     <div class="sub-modal-section">
@@ -2458,12 +2465,23 @@
     }
   }
 
+  function cpuReactionDelay() {
+    // ソレソレ／打手返し用: 0.7秒〜2.0秒
+    return 700 + Math.random() * 1300;
+  }
+
   function scheduleAiTurn() {
     clearTimeout(state.aiTimer);
 
     // オンラインでは、接続中のゲスト席をCPUとして動かさない。
     // タイマー設定時だけでなく実行直前にも確認し、接続直後の誤作動も防ぐ。
     if (isOnlineHost() && online.seatTypes[state.turn] === 'human') return;
+
+    const pPreview = state.turn;
+    // ソレソレ可能なときは 0.7〜2.0秒、通常手番は従来どおり 0.5〜3.0秒
+    const aiDelay = (state.phase === 'PLAYING' && pPreview !== 0 && canSoreSore(pPreview))
+      ? cpuReactionDelay()
+      : (500 + Math.random() * 2500);
 
     state.aiTimer = setTimeout(function() {
       if (state.phase !== 'PLAYING' || state.turn === 0) return;
@@ -2522,7 +2540,7 @@
         }
         executeDraw(p);
       }
-    }, 500 + Math.random() * 2500);
+    }, aiDelay);
   }
 
   function finishRound(winnerIdx, reason, revealHandFirst, bonusType) {
@@ -2619,6 +2637,7 @@
 
   function beginSoreSoreCall(winnerIdx, reason) {
     clearTimeout(state.aiTimer);
+    clearTimeout(state.counterTimer);
     const candidates = [];
     for (let i = 0; i < 4; i++) {
       if (i !== winnerIdx && canCounterPlay(i)) candidates.push(i);
@@ -2639,9 +2658,21 @@
       return;
     }
     if (candidates.length > 0) {
+      // CPUの打手返しは 0.7〜2.0秒待ってから実行
       const counterIdx = candidates[0];
-      showCallout('打手返し！！', state.names[counterIdx] + 'が当て返した！');
-      finishRound(counterIdx, state.names[counterIdx] + 'が打手返しで勝利！', true, { type: 'COUNTER', loserIdx: winnerIdx });
+      state.phase = 'COUNTER';
+      state.counterAvailable = false;
+      state.counterTarget = winnerIdx;
+      document.getElementById('statusMsg').textContent =
+        state.names[counterIdx] + 'が打手返しを検討中…';
+      render();
+      state.counterTimer = setTimeout(function() {
+        if (state.phase !== 'COUNTER') return;
+        state.counterAvailable = false;
+        state.counterTarget = null;
+        showCallout('打手返し！！', state.names[counterIdx] + 'が当て返した！');
+        finishRound(counterIdx, state.names[counterIdx] + 'が打手返しで勝利！', true, { type: 'COUNTER', loserIdx: winnerIdx });
+      }, cpuReactionDelay());
       return;
     }
     finishRound(winnerIdx, reason, true, 'SORESORE');
