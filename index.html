@@ -798,7 +798,7 @@
     </label>
     <div class="setting-row" style="justify-content:space-between; color:#94a3b8; font-size:0.85rem;">
       <span>バージョン情報</span>
-      <span id="appVersionText" style="font-family:monospace; color:#cbd5e1;">2026-12-04 15:18</span>
+      <span id="appVersionText" style="font-family:monospace; color:#cbd5e1;">2026-12-04 20:15</span>
     </div>
     <div style="text-align:right; margin-top:14px;">
       <button type="button" class="btn-primary" id="closeSettingsBtn" style="padding:6px 18px; font-size:0.9rem;">閉じる</button>
@@ -1038,12 +1038,17 @@
     role: 'none', // 'host' | 'guest'
     mySeat: 0,
     roomId: '',
+    myNick: '',
     peer: null,
     hostConn: null,
     guestConns: [null, null, null, null], // seat 1..3
     seatTypes: ['human', 'cpu', 'cpu', 'cpu'], // 'human' | 'cpu'
     seatNames: ['あなた', 'トランプマン', '店長', 'スゲさん'],
-    suppressBroadcast: false
+    suppressBroadcast: false,
+    intentionalLeave: false,
+    reconnecting: false,
+    heartbeatTimer: null,
+    reconnectTimer: null
   };
 
   function isOnlineGuest() {
@@ -1337,10 +1342,13 @@
       return;
     }
     const desiredId = sanitizedCustomId || ('28-' + Math.random().toString(36).substring(2, 6));
+    online.intentionalLeave = false;
+    online.reconnecting = false;
     online.enabled = true;
     online.role = 'host';
     online.mySeat = 0;
     online.roomId = desiredId;
+    online.myNick = nick;
     online.seatTypes = ['human', 'cpu', 'cpu', 'cpu'];
     online.seatNames = [nick, 'トランプマン', '店長', 'スゲさん'];
     online.guestConns = [null, null, null, null];
@@ -1348,6 +1356,7 @@
 
     const peer = new Peer(desiredId);
     online.peer = peer;
+    startOnlineHeartbeat();
     document.getElementById('hostConnStatus').textContent = 'ルーム「' + desiredId + '」を作成中...';
     updateOnlineBadgeAndModal();
 
@@ -1357,6 +1366,12 @@
       document.getElementById('hostConnStatus').textContent = '待機中（最大3人まで参加可能。空席はCPUが担当）';
       updateOnlineBadgeAndModal();
       prepareRound();
+    });
+
+    peer.on('disconnected', function() {
+      if (!online.intentionalLeave && online.enabled && online.role === 'host' && !peer.destroyed) {
+        try { peer.reconnect(); } catch (e) {}
+      }
     });
 
     peer.on('connection', function(conn) {
@@ -1382,25 +1397,35 @@
           const gName = (msg.name || ('ゲスト' + assignedSeat)).trim() || ('ゲスト' + assignedSeat);
           online.seatNames[assignedSeat] = gName;
           state.names[assignedSeat] = gName;
-          document.getElementById('hostConnStatus').textContent = gName + ' が席' + (assignedSeat + 1) + 'に参加しました';
+          document.getElementById('hostConnStatus').textContent = gName + ' が席' + (assignedSeat + 1) + (msg.reconnect ? 'に再接続しました' : 'に参加しました');
           updateOnlineBadgeAndModal();
           render();
           conn.send({ type: 'WELCOME', seat: assignedSeat, roomId: online.roomId });
           broadcastOnlineState();
         } else if (msg.type === 'GUEST_ACTION') {
           handleGuestActionOnHost(msg.seat, msg.action);
+        } else if (msg.type === 'PING') {
+          try { conn.send({ type: 'PONG', ts: msg.ts }); } catch (e) {}
+        } else if (msg.type === 'PONG') {
+          // alive
+        } else if (msg.type === 'LEAVE_ROOM') {
+          online.guestConns[assignedSeat] = null;
+          online.seatTypes[assignedSeat] = 'cpu';
+          const defaultCpuNames = ['あなた', 'トランプマン', '店長', 'スゲさん'];
+          online.seatNames[assignedSeat] = defaultCpuNames[assignedSeat];
+          state.names[assignedSeat] = defaultCpuNames[assignedSeat];
+          updateOnlineBadgeAndModal();
+          render();
+          broadcastOnlineState();
         }
       });
       conn.on('close', function() {
-        online.guestConns[assignedSeat] = null;
-        online.seatTypes[assignedSeat] = 'cpu';
-        const defaultCpuNames = ['あなた', 'トランプマン', '店長', 'スゲさん'];
-        online.seatNames[assignedSeat] = defaultCpuNames[assignedSeat];
-        state.names[assignedSeat] = defaultCpuNames[assignedSeat];
-        document.getElementById('hostConnStatus').textContent = '席' + (assignedSeat + 1) + 'が切断されたためCPUに切り替えました';
-        updateOnlineBadgeAndModal();
-        render();
-        broadcastOnlineState();
+        // バックグラウンド離脱や一時的な回線揺らぎで即CPU化せず、切断通知のみ記録して再接続を待つ
+        if (online.guestConns[assignedSeat] === conn) {
+          online.guestConns[assignedSeat] = null;
+          document.getElementById('hostConnStatus').textContent = '席' + (assignedSeat + 1) + 'の通信が一時中断中（再接続待機）';
+          updateOnlineBadgeAndModal();
+        }
       });
     });
 
@@ -1435,15 +1460,20 @@
     }
     const peer = new Peer();
     online.peer = peer;
+    online.intentionalLeave = false;
+    online.reconnecting = false;
     online.enabled = true;
     online.role = 'guest';
     online.roomId = roomId;
+    online.myNick = nick;
+    startOnlineHeartbeat();
     document.getElementById('guestConnStatus').textContent = 'ホストに接続中...';
 
     peer.on('open', function() {
       const conn = peer.connect(roomId);
       online.hostConn = conn;
       conn.on('open', function() {
+        online.reconnecting = false;
         document.getElementById('guestConnStatus').textContent = '接続完了！座席割り当て待ち...';
         conn.send({ type: 'HELLO', name: nick });
       });
@@ -1458,10 +1488,17 @@
           document.getElementById('guestConnStatus').textContent = '満席のため参加できませんでした';
         } else if (msg.type === 'STATE_SYNC') {
           applyRemoteStateSnapshot(msg.payload, online.mySeat);
+        } else if (msg.type === 'PING') {
+          try { conn.send({ type: 'PONG', seat: online.mySeat }); } catch (e) {}
         }
       });
       conn.on('close', function() {
-        document.getElementById('guestConnStatus').textContent = 'ホストとの接続が切れました';
+        if (!online.intentionalLeave && online.enabled && online.role === 'guest') {
+          document.getElementById('guestConnStatus').textContent = '接続が切れました。再接続を試行中...';
+          attemptGuestReconnect(false);
+        } else {
+          document.getElementById('guestConnStatus').textContent = 'ホストとの接続が切れました';
+        }
       });
     });
 
@@ -1471,6 +1508,12 @@
   }
 
   function leaveOnlineRoom() {
+    clearOnlineTimers();
+    online.intentionalLeave = true;
+    online.reconnecting = false;
+    if (online.hostConn && online.hostConn.open) {
+      try { online.hostConn.send({ type: 'LEAVE_ROOM', seat: online.mySeat }); } catch (e) {}
+    }
     if (online.peer) {
       try { online.peer.destroy(); } catch (e) {}
     }
@@ -1478,6 +1521,7 @@
     online.role = 'none';
     online.mySeat = 0;
     online.roomId = '';
+    online.myNick = '';
     online.peer = null;
     online.hostConn = null;
     online.guestConns = [null, null, null, null];
@@ -1486,8 +1530,149 @@
     state.names = online.seatNames.slice();
     document.getElementById('hostConnStatus').textContent = '';
     document.getElementById('guestConnStatus').textContent = '';
+    document.addEventListener('visibilitychange', handleVisibilityChangeForOnline);
+    window.addEventListener('pageshow', function() {
+      if (online.enabled && !online.intentionalLeave) {
+        handleVisibilityChangeForOnline();
+      }
+    });
+    window.addEventListener('beforeunload', function() {
+      if (isOnlineGuest() && online.hostConn && online.hostConn.open) {
+        try { online.hostConn.send({ type: 'LEAVE_ROOM', seat: online.mySeat }); } catch (e) {}
+      }
+    });
+
     updateOnlineBadgeAndModal();
     prepareRound();
+  }
+
+  function clearOnlineTimers() {
+    if (online.heartbeatTimer) {
+      clearInterval(online.heartbeatTimer);
+      online.heartbeatTimer = null;
+    }
+    if (online.reconnectTimer) {
+      clearTimeout(online.reconnectTimer);
+      online.reconnectTimer = null;
+    }
+  }
+
+  function sendKeepalivePing() {
+    if (!online.enabled) return;
+    if (isOnlineHost()) {
+      for (let s = 1; s < 4; s++) {
+        const c = online.guestConns[s];
+        if (c && c.open) {
+          try { c.send({ type: 'PING', ts: Date.now() }); } catch (e) {}
+        }
+      }
+    } else if (isOnlineGuest()) {
+      if (online.hostConn && online.hostConn.open) {
+        try { online.hostConn.send({ type: 'PING', seat: online.mySeat, ts: Date.now() }); } catch (e) {}
+      } else if (!online.intentionalLeave && online.roomId) {
+        attemptGuestReconnect(false);
+      }
+    }
+  }
+
+  function startOnlineHeartbeat() {
+    clearOnlineTimers();
+    online.heartbeatTimer = setInterval(sendKeepalivePing, 4000);
+  }
+
+  function attemptGuestReconnect(immediate) {
+    if (!online.enabled || online.role !== 'guest' || online.intentionalLeave || !online.roomId) return;
+    if (online.reconnecting) return;
+    online.reconnecting = true;
+    clearTimeout(online.reconnectTimer);
+
+    const runConnect = function() {
+      if (!online.enabled || online.role !== 'guest' || online.intentionalLeave) {
+        online.reconnecting = false;
+        return;
+      }
+      const statusEl = document.getElementById('guestConnStatus');
+      if (statusEl) statusEl.textContent = '再接続中...';
+      if (online.peer) {
+        try { online.peer.destroy(); } catch (e) {}
+      }
+      const peer = new Peer();
+      online.peer = peer;
+      peer.on('open', function() {
+        if (!online.enabled || online.role !== 'guest' || online.intentionalLeave) {
+          online.reconnecting = false;
+          return;
+        }
+        const conn = peer.connect(online.roomId);
+        online.hostConn = conn;
+        conn.on('open', function() {
+          online.reconnecting = false;
+          const nick = online.myNick || (document.getElementById('onlineNickInput') ? document.getElementById('onlineNickInput').value.trim() : '') || 'ゲスト';
+          if (statusEl) statusEl.textContent = '再接続完了！状態を同期中...';
+          conn.send({ type: 'HELLO', name: nick, reconnect: true });
+        });
+        conn.on('data', function(msg) {
+          if (!msg) return;
+          if (msg.type === 'WELCOME') {
+            online.mySeat = msg.seat;
+            online.reconnecting = false;
+            if (statusEl) statusEl.textContent = '再接続完了（席' + (msg.seat + 1) + '）';
+            updateOnlineBadgeAndModal();
+          } else if (msg.type === 'ROOM_FULL') {
+            online.reconnecting = false;
+            if (statusEl) statusEl.textContent = '満席のため再接続できませんでした';
+          } else if (msg.type === 'STATE_SYNC') {
+            online.reconnecting = false;
+            applyRemoteStateSnapshot(msg.payload, online.mySeat);
+          } else if (msg.type === 'PING') {
+            try { conn.send({ type: 'PONG', seat: online.mySeat }); } catch (e) {}
+          }
+        });
+        conn.on('close', function() {
+          if (!online.intentionalLeave && online.enabled && online.role === 'guest') {
+            online.reconnecting = false;
+            attemptGuestReconnect(false);
+          }
+        });
+      });
+      peer.on('error', function() {
+        online.reconnecting = false;
+        if (!online.intentionalLeave && online.enabled && online.role === 'guest') {
+          online.reconnectTimer = setTimeout(function() { attemptGuestReconnect(true); }, 2500);
+        }
+      });
+    };
+
+    if (immediate) {
+      runConnect();
+    } else {
+      online.reconnectTimer = setTimeout(runConnect, 1200);
+    }
+  }
+
+  function handleVisibilityChangeForOnline() {
+    if (!online.enabled) return;
+    if (document.visibilityState === 'hidden') {
+      sendKeepalivePing();
+      return;
+    }
+    if (document.visibilityState === 'visible') {
+      if (isOnlineHost()) {
+        if (online.peer && online.peer.disconnected && !online.peer.destroyed) {
+          try { online.peer.reconnect(); } catch (e) {}
+        }
+        sendKeepalivePing();
+        broadcastOnlineState();
+      } else if (isOnlineGuest() && !online.intentionalLeave) {
+        const needsReconnect = !online.peer || online.peer.destroyed || online.peer.disconnected || !online.hostConn || !online.hostConn.open;
+        if (needsReconnect) {
+          online.reconnecting = false;
+          attemptGuestReconnect(true);
+        } else {
+          sendKeepalivePing();
+        }
+      }
+    }
   }
 
   let state = {
